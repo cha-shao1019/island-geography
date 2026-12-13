@@ -33,7 +33,7 @@ ii, jj = np.meshgrid(np.arange(n1), np.arange(n1))
 xs = (-HALF + SZ * ii / N).ravel(); zs = (-HALF + SZ * jj / N).ravel()
 verts = np.stack([xs, -zs, H], axis=1)
 q = (jj[:-1, :-1] * n1 + ii[:-1, :-1]).ravel()
-faces = np.stack([q, q + 1, q + n1 + 1, q + n1], axis=1)
+faces = np.stack([q, q + n1, q + n1 + 1, q + 1], axis=1)  # 逆時針（從上往下看），法線朝上
 mesh = bpy.data.meshes.new("Terrain")
 mesh.vertices.add(len(verts)); mesh.vertices.foreach_set("co", verts.astype(np.float32).ravel())
 mesh.loops.add(faces.size); mesh.loops.foreach_set("vertex_index", faces.astype(np.int32).ravel())
