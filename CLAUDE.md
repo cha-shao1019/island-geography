@@ -12,7 +12,8 @@
 - `app/explore/[zone]`：每個區域有自己的網址
 
 - `lib/engine/post.js`：後製（GTAO、光暈、移軸、調色）與天空穹頂；自訂 ShaderMaterial 必須輸出**線性**色彩（`pow(col,2.2)`），由 OutputPass 統一轉 sRGB
-- 地形在建置時做水力侵蝕（`erode()`，有遮罩避開河道與特殊地形）
+- 地形在建置時做水力侵蝕＋崩積（`erode()`，有遮罩避開河道與特殊地形；崩積把超過約 52° 的坡削緩）
+- 地表貼圖 `public/tex/terrain-*.jpg` 由 Blender 烘焙（`scripts/blender/`：先 `node scripts/blender/export-for-blender.mjs` 輸出高度與顏色，再在 Blender 主控台執行 `bake_terrain.py`）。**改了地形演算法就要重烘**，否則貼圖會和地形錯位
 - 網址加 `?debug=1` 顯示 FPS；`?speed=6` 加速模擬（測試用）
 - 快照：分支 `snapshot-v1.0` 是視覺大改版前的版本
 
