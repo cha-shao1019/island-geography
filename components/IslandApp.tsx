@@ -81,7 +81,7 @@ export default function IslandApp({ initialZone }: { initialZone?: string }) {
   useEffect(() => {
     document.body.classList.toggle('ex', mode === 'ex');
     // 保留查詢字串（例如 ?debug=1、?speed=6），只改路徑
-    try { window.history.replaceState(null, '', (mode === 'ex' ? `/explore/${zone}` : '/') + window.location.search); } catch {}
+    try { window.history.replaceState(null, '', (mode === 'ex' ? `/explore/${zone}` : '/island') + window.location.search); } catch {}
   }, [mode, zone]);
 
   function focusMarker(zid: string, i: number) {

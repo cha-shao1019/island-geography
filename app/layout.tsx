@@ -2,10 +2,10 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: '一座島・地理',
-  description: '高中地理與地球科學互動圖鑑：在一座 3D 島嶼上看懂地形、產業、人文、板塊、季風與洋流。',
+  title: '鴨到餃・地理星球',
+  description: '高中地理與地球科學互動星球：從太空看四塊大陸與十六種氣候，再拉近到家鄉島看地形、產業、人文、板塊、季風與洋流。',
 };
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#0b4f6c' };
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#04060b' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

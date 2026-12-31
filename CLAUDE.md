@@ -1,8 +1,19 @@
-# island-geography
+# island-geography（鴨到餃・地理星球）
 
-高中地理＋地球科學互動網站：一座程序生成的 3D 島嶼（本島＋火山離島），捲動導覽＋自由探索。
+高中地理＋地球科學互動網站。首頁是一顆虛構的星球（四塊大陸、赤道中央海、十六種氣候、13 個對到 108 課綱的區域），
+星球上的「家鄉島」就是原本那座程序生成的 3D 島嶼（本島＋火山離島），捲動導覽＋自由探索。
 
-## 結構
+## 星球（三層：星球 → 區域 → 地點）
+- `content/planet.ts`：區域、海洋、近景地點與課綱代碼。位置用經緯度，`on` 標出應該在陸地或海上
+- `scripts/planet/gen.py`：產生星球（大陸、地形、簡化氣候、柯本分類、夜燈、雲），需要 numpy 與 Pillow。
+  **不在建置時執行**，輸出 `public/planet/` 直接進 git；改了它要重跑並一起提交貼圖。它會順便檢查 `content/planet.ts` 每個點落在哪裡，印出「!!」的要修
+- `public/planet/climate.bin`：360×180 氣候格點（格式寫在 gen.py），`lib/planet/climate.ts` 讀它算雨溫圖
+- `lib/planet/globe.js`：星球 3D 引擎（命令式），`components/planet/PlanetApp.tsx` 透過 `createGlobe` 的 API 操作
+- 網址：`/` 星球、`/region/[id]` 區域、`/island` 家鄉島導覽、`/explore/[zone]` 家鄉島各區（舊網址不變）
+- `?q=high|low` 強制畫質，`?q=flat` 強制顯示沒有 WebGL 時的平面地圖
+- 星球頁的樣式在 `app/planet.css`，全部包在 `.pl` 底下，不要和家鄉島的 `globals.css` 互相影響
+
+## 家鄉島結構
 - `lib/terrain/terrain.js`：地形產生演算法（純函式，建置腳本與瀏覽器共用）
 - `scripts/build-terrain.mjs`：`prebuild`/`predev` 自動執行，輸出 `public/terrain/`（不進 git）
 - `lib/world.js`：載入地形資料、計算地形特徵點（標記用字串鍵指向這裡）

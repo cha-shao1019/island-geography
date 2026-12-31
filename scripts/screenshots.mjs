@@ -17,10 +17,33 @@ async function page(vw, name) {
 }
 const ready = async (p) => { await p.waitForSelector('.loading', { state: 'detached', timeout: 90000 }).catch(() => log.push('loading timeout')); await p.waitForTimeout(5000); };
 
+// 星球：首頁、導覽第一站、氣候圖層、點地圖、夜晚、平面地圖備案
+const planetReady = async (p) => { await p.waitForSelector('.pl-loading', { state: 'detached', timeout: 90000 }).catch(() => log.push('planet loading timeout')); await p.waitForTimeout(6000); };
+for (const [tag, vw] of [['desk', { width: 1280, height: 800 }], ['mob', { width: 390, height: 844 }]]) {
+  const qp = tag === 'desk' ? 'q=high' : 'q=low';
+  const shots = [
+    ['planet-00-hero', '/', []],
+    ['planet-01-tour', '/', [(p) => p.getByRole('button', { name: '開始導覽' }).click()]],
+    ['planet-02-climate', '/region/monsoon-east', [(p) => p.click('text=氣候類型')]],
+    ['planet-03-pick', '/', [(p) => p.getByRole('button', { name: '直接探索星球' }).click(), (p) => p.mouse.click(vw.width * 0.5, vw.height * 0.45)]],
+    ['planet-04-night', '/region/roof', [(p) => p.click('text=夜晚燈光')]],
+    ['planet-05-flat', '/?q=flat', []],
+  ];
+  for (const [name, path, steps] of shots) {
+    const p = await page(vw, `${tag}-${name}`);
+    await p.goto(`${BASE}${path}${path.includes('?') ? '&' : '?'}${qp}`, { waitUntil: 'networkidle' });
+    await planetReady(p);
+    for (const st of steps) { await st(p).catch((e) => log.push(`[${tag}-${name}] ${e.message}`)); await p.waitForTimeout(3000); }
+    await p.waitForTimeout(3000);
+    await p.screenshot({ path: `${OUT}/${tag}-${name}.jpg`, type: 'jpeg', quality: 70 });
+    await p.close();
+  }
+}
+
 for (const [tag, vw] of [['desk', { width: 1280, height: 800 }], ['mob', { width: 390, height: 844 }]]) {
   const p = await page(vw, tag);
   const qp = tag === 'desk' ? 'q=high&pr=0.5' : 'q=low';
-  await p.goto(`${BASE}/?debug=1&${qp}`, { waitUntil: 'networkidle' });
+  await p.goto(`${BASE}/island?debug=1&${qp}`, { waitUntil: 'networkidle' });
   await ready(p);
   await p.screenshot({ path: `${OUT}/${tag}-00-hero.jpg`, type: 'jpeg', quality: 70 });
   const ids = await p.$$eval('[data-view]', (els) => els.map((e) => e.id).filter(Boolean));

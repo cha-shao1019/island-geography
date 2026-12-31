@@ -12,7 +12,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ zone: string }> }): Promise<Metadata> {
   const { zone } = await params;
   const z = ALL.find((q) => q.id === zone);
-  return { title: z ? `${z.name}｜一座島・地理` : '探索｜一座島・地理', description: z?.lead };
+  return { title: z ? `${z.name}｜家鄉島・鴨到餃地理星球` : '探索｜家鄉島・鴨到餃地理星球', description: z?.lead };
 }
 
 export default async function ExplorePage({ params }: { params: Promise<{ zone: string }> }) {
