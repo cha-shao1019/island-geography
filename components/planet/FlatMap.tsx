@@ -12,7 +12,7 @@ export default function FlatMap({ region, climate, onRegion, onPick }: { region:
         onPick({ lon: ((e.clientX - r.left) / r.width) * 360 - 180, lat: 90 - ((e.clientY - r.top) / r.height) * 180 });
       }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/planet/map-2k.jpg" alt="鴨到餃星球的平面地圖：四塊大陸與赤道中央海" />
+        <img src="/planet/map-2k.jpg" alt="蓋婭星球的平面地圖：四塊大陸與赤道中央海" />
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {climate && <img className="kop" src="/planet/koppen-2k.png" alt="氣候類型分布圖" />}
         {REGIONS.map((r) => (

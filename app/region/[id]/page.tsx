@@ -10,7 +10,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const r = regionById(id);
-  return { title: r ? `${r.name}｜鴨到餃・地理星球` : '鴨到餃・地理星球', description: r ? `${r.lead}（現實對照：${r.like}）` : undefined };
+  return { title: r ? `${r.name}｜蓋婭・地理星球` : '蓋婭・地理星球', description: r ? `${r.lead}（現實對照：${r.like}）` : undefined };
 }
 
 export default async function RegionPage({ params }: { params: Promise<{ id: string }> }) {

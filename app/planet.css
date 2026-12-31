@@ -1,4 +1,4 @@
-/* 鴨到餃・地理星球：深色太空底、一個強調色（琥珀）。只作用在 body.planet 與 .pl 底下，不影響家鄉島頁。 */
+/* 蓋婭・地理星球：深色太空底、一個強調色（琥珀）。只作用在 body.planet 與 .pl 底下，不影響家鄉島頁。 */
 body.planet{background:#04060b;color:#f4f1ea;overflow:hidden;height:100dvh}
 .pl{--accent:#f2a541;--ink:#f4f1ea;--mute:rgba(244,241,234,.68);--panel:rgba(8,11,18,.66);--line:rgba(255,255,255,.12);
   position:fixed;inset:0;font-family:"Noto Sans TC",system-ui,sans-serif;color:var(--ink)}

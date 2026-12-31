@@ -135,7 +135,7 @@ export default function PlanetApp({ initialRegion }: { initialRegion?: string })
       <div className="pl-shade" />
 
       <header className="pl-top" data-avoid>
-        <button className="pl-brand" onClick={home} aria-label="回到星球首頁"><span className="pl-dot" />鴨到餃<span className="pl-brand-sub">・地理星球</span></button>
+        <button className="pl-brand" onClick={home} aria-label="回到星球首頁"><span className="pl-dot" />蓋婭<span className="pl-brand-sub">・地理星球</span></button>
         <nav className="pl-nav" aria-label="主選單">
           <button className={mode === 'tour' ? 'on' : ''} onClick={startTour}>導覽</button>
           <button className={mode === 'explore' ? 'on' : ''} onClick={explore}>探索星球</button>
@@ -147,7 +147,7 @@ export default function PlanetApp({ initialRegion }: { initialRegion?: string })
         <section className="pl-hero" data-avoid>
           <div className="pl-step"><span>13 個區域</span><span className="pl-bars">{TOUR.map((t, i) => <i key={t} className={i === 0 ? 'on' : ''} />)}</span></div>
           <h1><span>一顆星球，</span><span>讀完<em>整本地理</em>。</span></h1>
-          <p className="pl-lead">四塊大陸、一片赤道中央海、十六種氣候。每一個區域都對到高中地理課綱，也對到現實世界的一個地方。</p>
+          <p className="pl-lead">蓋婭是希臘神話裡的大地女神，這顆星球就用她命名。四塊大陸、一片赤道中央海、十六種氣候。每一個區域都對到高中地理課綱，也對到現實世界的一個地方。</p>
           <div className="pl-cta">
             <button className="pri" onClick={startTour}>開始導覽</button>
             <button onClick={explore}>直接探索星球</button>
