@@ -1,10 +1,10 @@
-"""新家鄉島地形產生器（第二版）。
+"""新家鄉島地形產生器（第三版做法）。
 
-座標：x 向東、y 向北，範圍 -HALF..HALF；高度單位與網頁相同（海平面 0）。
-步驟：手畫海岸 → 褶皺山脈（異向脊狀雜訊）→ 預先刻出設計好的河谷 → C 水力侵蝕 → 蓋上設計地形（盆地、沖積扇、
-曲流與牛軛湖、三角洲、台地與河階、潟湖沙洲、海階、火山離島）→ 最後刻河道。
-輸出 out/height.npy（列 0 = 最北）、out/water.json（河流、水壩、地標）。
-用法：python3 gen.py [--n 1024] [--drops 400000]
+座標：x 向東、y 向北，範圍 -HALF..HALF；海平面 0。
+做法：先把「設計好的高度」固定住（海岸、河床縱剖面、盆地底、沖積扇、河階與台地面、海階面），
+其餘的地方交給 uplift.c 模擬造山抬升＋河流下切，山脊、支流、溝谷自己長出來，和設計地形自然相接。
+輸出 out/height.f32（列 0 = 最北）、out/water.f32（河湖水面，-99 = 沒有水）、out/water.json。
+用法：python3 gen.py [--n 1536]
 """
 import json, math, os, subprocess, sys
 import numpy as np
@@ -13,7 +13,8 @@ from PIL import Image, ImageDraw
 
 def arg(k, d): return type(d)(sys.argv[sys.argv.index(k) + 1]) if k in sys.argv else d
 HALF = 200.0
-N = arg("--n", 1024)
+NF = arg("--n", 1536)
+N = 1024                                  # 模擬用解析度，最後再放大到 NF
 DROPS = arg("--drops", 400000)
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, "out"); os.makedirs(OUT, exist_ok=True)
 
@@ -87,197 +88,164 @@ warp = 3.2 * n2 * ss(-10, 30, -V) + 6 * n1 * ss(0, 40, -V)
 cd = cd + warp
 LAND = cd > 0
 
-# ---------- 山脈 ----------
-CREST = [(162, 18), (128, 30), (90, 36), (52, 40), (10, 42), (-34, 40), (-80, 34), (-124, 22), (-160, 8)]
-crest_xy = np.array([to_xy(u, v) for u, v in chaikin(CREST, 3, closed=False)])
-dcr, scr = polyline_field(crest_xy)
-side_east = V > np.interp(U, [c[0] for c in CREST][::-1], [c[1] for c in CREST][::-1])
-sig = np.where(side_east, 20.0, 40.0)
-env = np.exp(-(dcr / sig) ** 1.7) * ss(0.0, 0.18, scr) * ss(1.0, 0.85, scr)
-# 褶皺：沿著山軸拉長的脊狀雜訊 → 一條條平行的山脊與縱谷
-folds = ridged(90, 24, 4, 31)
-massive = fbm(40, 18, 3, 41)
-mount = 42 * env * (0.55 + 0.45 * folds) * (0.8 + 0.4 * massive)
-foot = 6 * np.exp(-(dcr / 62) ** 2) * (0.5 + ridged(50, 24, 3, 51))      # 山前丘陵
-plain = 1.0 + 4.5 * ss(0, 70, cd) + 1.6 * fbm(30, 30, 3, 61)
-H = plain + np.maximum(mount, foot * (1 - env))
-H = np.where(LAND, H * ss(0, 3.5, cd) + 0.3, -2 - 16 * ss(0, 50, -cd) + 1.5 * n2)
 
-# ---------- 設計的河流（u, v 控制點） ----------
+# ---------- 河流：控制點（u, v）與縱剖面（沿河比例 → 河床高） ----------
 RIVERS = {
-    "main":    dict(uv=[(34, 40), (36, 28), (30, 14), (26, 0), (24, -12), (22, -26), (28, -38), (38, -44), (34, -54), (44, -62),
-                        (56, -58), (60, -68), (52, -76), (60, -86), (66, -98), (68, -112)], w=(0.8, 3.0)),
-    "basin":   dict(uv=[(104, 34), (104, 22), (110, 10), (116, -2), (120, -14), (128, -24), (142, -34), (154, -44), (160, -58)], w=(0.7, 2.2)),
-    "terrace": dict(uv=[(-56, 38), (-60, 24), (-58, 10), (-66, -4), (-62, -18), (-72, -30), (-68, -44), (-78, -58), (-80, -72), (-86, -90)], w=(0.7, 2.2)),
-    "lagoon":  dict(uv=[(-114, -14), (-118, -34), (-122, -52), (-126, -70)], w=(0.5, 1.2)),
-    "east1":   dict(uv=[(70, 46), (76, 58), (80, 72)], w=(0.4, 0.9)),
-    "east2":   dict(uv=[(-90, 42), (-92, 54), (-94, 66)], w=(0.4, 0.9)),
+    "main":    dict(uv=[(38, 37), (36, 28), (30, 14), (27, 0), (24, -12), (22, -26), (28, -38), (38, -44), (34, -54), (44, -62),
+                        (57, -58), (62, -68), (52, -77), (60, -87), (68, -97), (70, -114)], w=(0.55, 2.6),
+                    prof=[(0, 21), (.08, 15), (.2, 10), (.33, 6.6), (.5, 2.4), (.7, .9), (.85, .0), (.92, -.6), (1, -1.2)]),
+    "basin":   dict(uv=[(92, 33), (98, 25), (105, 19), (110, 10), (115, -1), (122, -10), (126, -22), (138, -30), (148, -42), (158, -60)], w=(0.55, 1.9),
+                    prof=[(0, 15), (.08, 11.4), (.235, 10.2), (.27, 7.6), (.36, 4.4), (.5, 3.0), (.7, 1.8), (.84, .2), (.9, -.6), (1, -1)]),
+    "terrace": dict(uv=[(-54, 37), (-60, 24), (-56, 10), (-66, -4), (-61, -18), (-72, -30), (-67, -44), (-78, -57), (-78, -72), (-86, -94)], w=(0.55, 2.0),
+                    prof=[(0, 19), (.12, 11), (.3, 5.4), (.5, 3.0), (.75, 1.2), (.88, -.1), (.93, -.7), (1, -1)]),
+    "lagoon":  dict(uv=[(-108, 2), (-116, -16), (-113, -32), (-122, -48), (-120, -62), (-126, -76)], w=(0.35, 1.0), prof=[(0, 8), (.25, 4), (.6, 1.6), (.88, -.2), (1, -.7)]),
+    "east1":   dict(uv=[(72, 42), (74, 52), (80, 60), (82, 76)], w=(0.3, 0.7), prof=[(0, 13), (.4, 5), (.72, .2), (.8, -.5), (1, -1)]),
+    "east2":   dict(uv=[(-86, 38), (-92, 48), (-91, 58), (-97, 72)], w=(0.3, 0.7), prof=[(0, 12), (.4, 5), (.72, .2), (.8, -.5), (1, -1)]),
 }
 for r in RIVERS.values():
-    r["xy"] = np.array([to_xy(u, v) for u, v in chaikin(r["uv"], 4, closed=False)])
+    r["xy"] = np.array([to_xy(u, v) for u, v in chaikin(r["uv"], 5, closed=False)])
     r["d"], r["s"] = polyline_field(r["xy"])
-
-# 預先刻河谷：讓侵蝕沿著設計的路線長出主流
+    p = np.array(r["prof"]); t = np.linspace(0, 1, 400)
+    r["t"], r["bed"] = t, np.minimum.accumulate(ndi.gaussian_filter1d(np.interp(t, p[:, 0], p[:, 1]), 5, mode="nearest"))
+def at(r, t): return r["xy"][int(np.searchsorted(r["cum"], t))]
 for r in RIVERS.values():
-    H = np.where(LAND, H - 7 * np.exp(-(r["d"] / 6) ** 2) * ss(4, 16, H), H)
+    q = np.r_[0, np.cumsum(np.hypot(*np.diff(r["xy"], axis=0).T))]; r["cum"] = q / q[-1]
 
-# ---------- 侵蝕 ----------
-mask = (LAND & (H > 0.5)).astype(np.float32) * ss(0.5, 3, H)
-H.astype(np.float32).tofile("/tmp/h_in.f32"); mask.astype(np.float32).tofile("/tmp/m_in.f32")
-exe = "/tmp/erode"
-if not os.path.exists(exe): subprocess.check_call(["gcc", "-O3", "-march=native", "-ffast-math", "-o", exe, os.path.join(HERE, "erode.c"), "-lm"])
-subprocess.check_call([exe, "/tmp/h_in.f32", "/tmp/h_out.f32", str(N), str(DROPS), "3", "/tmp/m_in.f32"])
-H = np.fromfile("/tmp/h_out.f32", np.float32).reshape(N, N)
-# 崩積：超過安息角（約 38°）的坡，把土石往低處送，消掉侵蝕留下的刀刃狀溝壁
-def thermal(H, deg, it, m):
-    tal = math.tan(math.radians(deg)) * CELL
-    for _ in range(it):
-        D = np.zeros_like(H)
-        for dy, dx, dd in ((0, 1, 1), (1, 0, 1), (1, 1, 1.414), (1, -1, 1.414)):
-            nb = np.roll(np.roll(H, -dy, 0), -dx, 1); diff = H - nb
-            ex = (np.abs(diff) - tal * dd) * 0.12; ex = np.clip(ex, 0, None) * np.sign(diff) * m
-            D -= ex; D += np.roll(np.roll(ex, dy, 0), dx, 1)
-        H = H + D
-    return H
-H = thermal(H, 38, 50, mask)
-H = np.where(LAND, ndi.gaussian_filter(H, 0.6), H)
+# ---------- 沖積扇：半錐體，主河出山口為扇頂 ----------
+rm = RIVERS["main"]; T_APEX = .33
+APEX = at(rm, T_APEX); ax2 = np.array(to_xy(38, -62)) - APEX; ax2 /= np.linalg.norm(ax2)
+fd = np.hypot(X - APEX[0], Y - APEX[1]); fa = np.degrees(np.arccos(np.clip(((X - APEX[0]) * ax2[0] + (Y - APEX[1]) * ax2[1]) / np.maximum(fd, 1e-3), -1, 1)))
+FR = 34 + 3 * n2
+PLAIN = np.where(LAND, .25 + .22 * np.clip(cd, 0, 4) + .034 * np.clip(cd - 4, 0, 70) + .7 * n1 * ss(4, 20, cd) + .25 * n3 * ss(2, 9, cd), -9)   # 沖積平原面
+fanz = PLAIN + (6.4 * np.clip(1 - fd / FR, 0, 1) ** 1.3) * ss(95, 35, fa + 16 * n2) - .1
+FAN = (fd < FR) & (fanz > PLAIN + .1)
+bed_fan = lambda r: np.where((r["s"] > T_APEX) & FAN, np.minimum(np.interp(r["s"], r["t"], r["bed"]), fanz - .7), np.interp(r["s"], r["t"], r["bed"]))
 
-# ---------- 盆地（北部，西側有丘陵隔開海岸平原） ----------
-BASIN_C = to_xy(124, -14)
-bang = np.arctan2(Y - BASIN_C[1], X - BASIN_C[0])
-bd = np.hypot(X - BASIN_C[0], (Y - BASIN_C[1])) / (1 + 0.16 * np.sin(2 * bang + 0.7) + 0.08 * np.sin(3 * bang + 2.1))
-bnoise = 3.0 * n2
-BR = 21
-rimband = np.exp(-((bd - BR - 7 + bnoise) / 6) ** 2)
-rimh = (6 + 6 * fbm(12, 12, 3, 71)) * (0.6 + 0.4 * ss(-1, 1, np.cos(bang - math.radians(20))))
-floor = 3.4 + 1.4 * ss(BR * 0.5, BR, bd) + 0.4 * n3
-blend = ss(BR - 3, BR + 5, bd + bnoise)
-H = np.where(bd + bnoise < BR + 5, floor * (1 - blend) + np.maximum(H, floor + rimh * rimband) * blend, np.maximum(H, H * (1 - rimband) + rimh * rimband))
+# ---------- 固定高度 ----------
+Z = np.where(LAND, 0.0, 0.1).astype(np.float32); FIX = ~LAND
+def pin(m, z):
+    global Z, FIX
+    m = m & LAND; Z = np.where(m, z, Z).astype(np.float32); FIX = FIX | m
+# 東岸海階：兩層階面，中間被小溪切斷；寬窄隨雜訊變化
+ED = cd
+seg = ss(.30, .42, fbm(34, 200, 2, 77)) * ss(92, 74, np.abs(U + 4)) * (V > 34)
+seg = ss(.25, .75, seg + 1.6 * n2)
+near_e = np.minimum(RIVERS["east1"]["d"], RIVERS["east2"]["d"])
+k_ = 1 + 1.1 * n2 + .9 * n1; e_ = ED / np.clip(k_, .55, 1.6)
+pin((seg > .5) & (ED > .8) & (e_ < 10.5) & (near_e > 4 + 5 * np.abs(n2)), np.interp(e_, [0, 1.2, 4.6, 5.5, 10.5], [.6, 2.4, 2.9, 6.2, 7.0]) + .25 * n3)
+# 盆地
+BASIN_C = to_xy(125, -12); ba = np.arctan2(Y - BASIN_C[1], X - BASIN_C[0])
+bd = np.hypot(X - BASIN_C[0], Y - BASIN_C[1]) / (1 + .2 * np.sin(2 * ba + .5) + .1 * np.sin(3 * ba + 2.1)) + 13 * n2 + 10 * n1
+BR = 19; pin(bd < BR, 3.5 + 1.5 * ss(BR * .3, BR, bd) + .15 * n3)
+# 台地與河階：河兩岸三層階面，外側是切割台地
+rt = RIVERS["terrace"]; TC = to_xy(-65, -28)
+pd = np.hypot(X - TC[0], (Y - TC[1]) * 1.2) + 12 * n2 + 10 * n1
+bt = np.interp(rt["s"], rt["t"], rt["bed"]); dn = rt["d"] + 4.5 * n2 + 2 * n1
+inT = pd < 27
+pin(inT & (rt["d"] > 2.2), np.maximum(bt * .8, .5) + np.interp(dn, [2.2, 3, 6.4, 7.3, 12, 13.2, 40], [.5, 1.4, 1.6, 3.9, 4.2, 7.2, 7.8]) + .15 * n3)
+pin(FAN, fanz)
+for r in RIVERS.values():
+    w = r["w"][0] + (r["w"][1] - r["w"][0]) * r["s"]; pin(r["d"] < np.maximum(w, CELL * .8), bed_fan(r))
 
-# ---------- 台地（河階河中段兩岸：不規則的高平台，邊緣被小溪切成齒狀） ----------
-rt = RIVERS["terrace"]
-TC = to_xy(-66, -30)
-pd = np.hypot(X - TC[0], (Y - TC[1]) * 1.25)
-pang = np.arctan2(Y - TC[1], X - TC[0])
-prad = 30 * (1 + 0.22 * np.sin(3 * pang + 0.4) + 0.12 * np.sin(5 * pang + 2.0)) + 7 * n2 + 5 * (ridged(8, 8, 3, 91) - 0.5)
-pedge = ss(prad, prad - 7, pd)
-ptop = 11.5 + 2.0 * n1 * 2 + 0.7 * n3 - 0.06 * (pd)
-H = np.where(LAND & (pedge > 0), np.maximum(H, ptop * pedge + H * (1 - pedge)), H)
+# ---------- 抬升速率：中央山脈（褶皺帶）、山前丘陵、盆地外緣、平原幾乎不抬升 ----------
+CREST = [(168, 8), (150, 24), (122, 33), (90, 37), (52, 40), (10, 41), (-34, 40), (-80, 35), (-124, 22), (-158, 6)]
+crest_xy = np.array([to_xy(u, v) for u, v in chaikin(CREST, 3, closed=False)]); dcr, scr = polyline_field(crest_xy)
+east_side = V > np.interp(U, [c[0] for c in CREST][::-1], [c[1] for c in CREST][::-1])
+env = np.exp(-(dcr / np.where(east_side, 24, 33)) ** 2.2) * (.35 + .65 * ss(0, .2, scr) * ss(1, .8, scr))
+strike = .5 + .5 * np.cos((V + 9 * n1 + 5 * n2) / 15 * 2 * np.pi)                    # 平行山軸的褶皺：硬岩成脊、軟岩成谷
+hills = np.exp(-((dcr - 40 - 14 * n1) / 11) ** 2) * ~east_side * ss(.45, .62, fbm(40, 22, 3, 51))
+rim = np.exp(-((bd - BR - 9) / 6.5) ** 2) * (bd > BR)
+Up = .012 + 1.15 * env * (.75 + .5 * fbm(50, 30, 3, 41)) + .34 * hills + .5 * rim
+Kf = .078 * (1.35 - .7 * strike * np.clip(env * 1.5, 0, 1)) * (1 + .9 * n2 + 1.3 * n3)
+H = np.where(FIX, Z, .4 + .03 * np.clip(cd, 0, 60) + 2 * env + .5 * (n3 + .5))
+def evolve(H, steps, sc, D):
+    for a, f in ((H, "z"), (Up, "u"), (Kf, "k")): a.astype(np.float32).tofile(f"/tmp/{f}.f32")
+    FIX.astype(np.uint8).tofile("/tmp/f.u8")
+    exe = "/tmp/uplift"
+    if not os.path.exists(exe): subprocess.check_call(["gcc", "-O3", "-march=native", "-ffast-math", "-o", exe, os.path.join(HERE, "uplift.c"), "-lm"])
+    subprocess.check_call([exe, "/tmp/z.f32", "/tmp/u.f32", "/tmp/k.f32", "/tmp/f.u8", "/tmp/o.f32", str(N), str(CELL), str(steps), str(sc), str(D)])
+    return np.fromfile("/tmp/o.f32", np.float32).reshape(N, N)
+H = evolve(H, arg("--steps", 130), math.tan(math.radians(41)), .06)
+k = ss(-1.2, 1.2, H - PLAIN); H = np.where(LAND & ~FIX, H * k + PLAIN * (1 - k) + .6 * k * (1 - k), H)       # 沖積物填平低處，平原伸進山谷
+# 水滴侵蝕補上小溝，只作用在山坡
+em = (LAND & ~FIX & (H > PLAIN + 1.5)).astype(np.float32); H.astype(np.float32).tofile("/tmp/h_in.f32"); em.tofile("/tmp/m_in.f32")
+subprocess.check_call(["gcc", "-O3", "-march=native", "-ffast-math", "-o", "/tmp/erode", os.path.join(HERE, "erode.c"), "-lm"])
+subprocess.check_call(["/tmp/erode", "/tmp/h_in.f32", "/tmp/h_out.f32", str(N), str(arg("--drops", 260000)), "3", "/tmp/m_in.f32"])
+H = ndi.gaussian_filter(np.fromfile("/tmp/h_out.f32", np.float32).reshape(N, N), .7)                                # 階崖、扇緣稍微圓滑
 
-# ---------- 東岸海階（中段，兩層階面＋階崖） ----------
-ED = sdf(land) + 1.6 * n2 + 5 * n1
-fade = ss(70, 45, np.abs(U - 5 + 12 * n1)) * (V > 30)
-prof = np.interp(ED, [0, 0.8, 4.2, 5.2, 8.6, 9.8, 14, 22], [0.4, 2.6, 3.0, 6.4, 7.0, 9.5, 14, 22])
-H = np.where((fade > 0) & (ED > 0) & (ED < 22), H * (1 - fade) + np.minimum(np.maximum(prof + 0.25 * n3, np.minimum(H, prof)), np.maximum(H, prof) * 0 + prof + np.clip(H - prof, 0, None) * ss(12, 22, ED)) * fade, H)
-
-# ---------- 火山離島與珊瑚礁 ----------
-ISLET = to_xy(-122, 128)
-idist = np.hypot(X - ISLET[0], Y - ISLET[1]) * (1 + 0.06 * n2)
-cone = 30 * np.exp(-(idist / 12) ** 1.5) - 8 * np.exp(-(idist / 3.0) ** 2) + 2.2 * ss(14, 6, idist) * n3
-reef = -0.35 * ss(20, 18, idist) * ss(14, 17, idist)
-H = np.where(idist < 30, np.maximum(H, np.where(idist < 16.5, cone, np.maximum(reef - 0.1, -3 - (idist - 18) * 1.6))), H)
-
-# ---------- 刻河道（河床沿河往下游單調下降）：先刻一次決定河床，所有地形都蓋好後再刻一次，讓河岸變成緩坡 ----------
-def carve(H, rivers):
-    H_pre = H.copy()
-    for name, r in rivers.items():
-        xy = r["xy"]; sx = ((xy[:, 0] + HALF) / CELL).clip(0, N - 1); sy = ((HALF - xy[:, 1]) / CELL).clip(0, N - 1)
-        raw = ndi.map_coordinates(H_pre, [sy, sx], order=1)
-        seg = np.r_[0, np.cumsum(np.hypot(*np.diff(xy, axis=0).T))]; s = seg / seg[-1]
-        bed = np.minimum.accumulate(ndi.uniform_filter1d(raw, 9) - 0.6)
-        bed = np.minimum(bed, -0.7 + (bed + 0.7) * ss(1.0, 0.9, s))
-        r["bed"], r["sl"] = bed, s
-        bedg = np.interp(r["s"], s, bed)
-        w = r["w"][0] + (r["w"][1] - r["w"][0]) * r["s"]
-        bank = bedg + 0.6 + 0.22 * np.clip(r["d"] - w, 0, None) ** 1.3
-        channel = bedg - 0.55 * (1 - (r["d"] / np.maximum(w, 1e-3)) ** 2)
-        target = np.where(r["d"] < w, channel, bank)
-        wgt = 1 - ss(w + 2, w * 3 + 14, r["d"])
-        H = np.minimum(H, H * (1 - wgt) + np.minimum(H, target) * wgt)
-    return H
-H = carve(H, RIVERS)
-
-# ---------- 沖積扇（主河出山口） ----------
-rm = RIVERS["main"]
-apex_i = int(len(rm["xy"]) * 0.36); APEX = rm["xy"][apex_i]
-fd = np.hypot(X - APEX[0], Y - APEX[1])
-dirv = rm["xy"][apex_i + 60] - APEX; dirv = dirv / np.linalg.norm(dirv)
-cosa = ((X - APEX[0]) * dirv[0] + (Y - APEX[1]) * dirv[1]) / np.maximum(fd, 1e-3)
-FR = 30.0
-apex_h = float(np.interp(0.36, rm["sl"], rm["bed"])) + 1.5
-fan = (apex_h * np.clip(1 - fd / FR, 0, 1) ** 1.25 + 1.2) * ss(-0.35, 0.45, cosa)
-fan = np.where(rm["d"] < 1.2, fan - 0.9, fan)
-H = np.where((fd < FR) & LAND, np.maximum(H, fan), H)
-
-# ---------- 牛軛湖（主河旁邊，舊河道彎） ----------
-OX = to_xy(48, -50)
-od = np.hypot(X - OX[0], Y - OX[1]); oa = np.arctan2(Y - OX[1], X - OX[0])
-cres = (np.abs(od - 5.5) < 1.0) & (np.cos(oa - math.radians(150)) > -0.4)
-H = np.where(cres, np.minimum(H, -0.5), H)
-
-# ---------- 三角洲 ----------
-mouth_i = int(len(rm["xy"]) * 0.9); MOUTH = rm["xy"][mouth_i]
-md = rm["xy"][-1] - MOUTH; mang = math.atan2(md[1], md[0])
+# ---------- 海岸與海底 ----------
+H = np.where(LAND, H, -.32 * np.clip(-cd, 0, 9.8) - 13 * ss(6, 46, -cd) + 1.2 * n2 * ss(3, 12, -cd))
+flat = ss(5, 1.5, ndi.gaussian_filter(H, 5))
+H = np.where(LAND & (cd < 3), H * (1 - flat) + np.minimum(H, .32 * cd) * flat, H)       # 沙灘
+shore = ss(3.2, 1.2, np.abs(cd)); H = H * (1 - shore) + np.where(cd < 0, .32 * cd, np.minimum(ndi.gaussian_filter(H, 2.5), .36 * cd)) * shore   # 岸線不要有格子狀鋸齒
+# 火山離島＋裙礁
+ISLET = to_xy(-122, 128); ix, iy = X - ISLET[0], Y - ISLET[1]; ia = np.arctan2(iy, ix)
+idist = np.hypot(ix, iy) * (1 + .1 * np.sin(2 * ia + 1) + .05 * np.sin(5 * ia)) + 2.5 * n2
+gul = .5 + .5 * np.cos(ia * 15 + 7 * n1 + 5 * n2)
+cone = np.where(idist < 3.4, 13.0 - 2.6 * np.sqrt(np.clip(1 - (idist / 3.4) ** 2, 0, 1)), 14.6 * np.exp(-np.clip(idist - 3.4, 0, None) / 6.6) - 1.6 - 1.5 * gul * ss(3.6, 7, idist) * ss(16, 9, idist))
+reef = np.where(idist < 20.5, -.55 + .35 * ss(17.5, 19.5, idist) + .25 * n3, -1 - 1.1 * (idist - 20.5))
+H = np.where(idist < 34, np.maximum(H, np.where(idist < 15, np.maximum(cone, reef), reef)), H)
+# 三角洲：沿分流往外堆積的沙洲
+MOUTH = at(rm, .86); md = rm["xy"][-1] - MOUTH; mang = math.atan2(md[1], md[0]); DISTRIB = []; dch = np.full((N, N), 99.0); lob = np.full((N, N), -9.0)
+for off, L in [(-.95, 19), (-.38, 25), (.25, 27), (.85, 20)]:
+    a = mang + off; q = np.linspace(0, 1, 40); wob = 1.6 * np.sin(q * 7 + off * 4) * q
+    pts = np.stack([MOUTH[0] + np.cos(a) * L * q - np.sin(a) * wob, MOUTH[1] + np.sin(a) * L * q + np.cos(a) * wob], 1); DISTRIB.append(pts)
+    dl, sl = polyline_field(pts); dch = np.minimum(dch, dl - (.9 + .5 * sl)); lob = np.maximum(lob, 1.25 - 1.1 * sl ** 2 - (dl / (6.5 + 4 * n2)) ** 2 * .6)
 dd = np.hypot(X - MOUTH[0], Y - MOUTH[1])
-lobes = np.zeros_like(H); DISTRIB = []
-for off, L in [(-0.8, 20), (-0.25, 24), (0.35, 22), (0.9, 17)]:
-    a = mang + off; ex, ey = MOUTH[0] + math.cos(a) * L, MOUTH[1] + math.sin(a) * L
-    pts = np.array([(MOUTH[0] * (1 - t) + ex * t + 1.8 * math.sin(t * 7 + off * 3) * -math.sin(a), MOUTH[1] * (1 - t) + ey * t + 1.8 * math.sin(t * 7 + off * 3) * math.cos(a)) for t in np.linspace(0, 1, 30)])
-    DISTRIB.append(pts)
-    dl, sl = polyline_field(pts)
-    lobes = np.maximum(lobes, (1.5 - 1.3 * sl) * np.exp(-(dl / (4 + 6 * sl)) ** 2))
-    H = np.where((dl < 0.8 + 0.6 * sl) & (dd < 32), np.minimum(H, -0.5), H)
-H = np.where((dd < 34) & (H < 1.6) & (lobes > 0.05), np.maximum(H, lobes - 0.3 + 0.25 * n3), H)
-for pts in DISTRIB:
-    dl, sl = polyline_field(pts)
-    H = np.where((dl < 0.8 + 0.6 * sl), np.minimum(H, -0.5), H)
+H = np.where((lob > -2.5) & (dd < 36), np.maximum(H, np.minimum(lob + .25 * n3, 1.1)), H)
+# 潟湖與沙洲
+LAGC = to_xy(-126, -78); ld = np.hypot(X - LAGC[0], Y - LAGC[1]); lz = ss(33, 24, ld + 9 * n2)
+H = np.where(lz > 0, np.minimum(H, H * (1 - lz) + lz * np.maximum(-.7, -.7 + (cd - 7.5 - 6 * n2) * .45)), H)
+bar = lz * np.exp(-((cd + 4.6 + 1.5 * n1) / 1.5) ** 2) * ss(1.6, 3.4, np.hypot(X - to_xy(-113, -86)[0], Y - to_xy(-113, -86)[1]))
+H = np.maximum(H, np.where(bar > .05, -1.1 + 2.3 * bar + .2 * n3, -99))
 
-# ---------- 河階（台地上被河流切出三層階面） ----------
-tb = pedge > 0.2
-bedt = np.interp(rt["s"], rt["sl"], rt["bed"])
-edge_n = 1.5 * n2
-for (d0, d1, rise) in [(3.2, 9.0, 1.4), (9.0, 15.5, 3.6), (15.5, 23.0, 6.6)]:
-    m = tb & (rt["d"] + edge_n > d0) & (rt["d"] + edge_n < d1) & (H > bedt + rise)
-    H = np.where(m, bedt + rise + 1.0 + 0.15 * n3, H)
-
-# ---------- 潟湖與沙洲（西南：靠海岸距離決定） ----------
-LAGC = to_xy(-128, -80)
-ld = np.hypot(X - LAGC[0], Y - LAGC[1])
-lzone = ss(30, 22, ld + 4 * n2)
-cdl = cd + 0.8 * n2
-lagoon = (lzone > 0.5) & (cdl > -0.5) & (cdl < 6.5)
-H = np.where(lagoon, np.minimum(H, -0.6 + 0.2 * n3), H)
-bar = (lzone > 0.35) & (cdl > -4.2) & (cdl < -2.2)
-inlet = np.hypot(X - to_xy(-114, -84)[0], Y - to_xy(-114, -84)[1]) < 2.2
-H = np.where(bar & ~inlet, np.maximum(H, 0.8 + 0.3 * n3), H)
-
-H = carve(H, RIVERS)
+# ---------- 放大到最終解析度，補細部起伏，再切出河道斷面 ----------
+def up(a, o=3): return ndi.zoom(a.astype(np.float32), NF / a.shape[0], order=o, mode="nearest", grid_mode=False)
+HN = up(H); dchN = up(dch, 1); fanN = up(np.where(FAN, fanz, 99), 1)
+R2 = {k: (r["xy"], r) for k, r in RIVERS.items()}; lowres = (X, Y, U, V, N, CELL)
+N = NF; CELL = 2 * HALF / (N - 1); xs = np.linspace(-HALF, HALF, N, dtype=np.float32); X, Y = np.meshgrid(xs, -xs)
+dXc, dYc = X - CX, Y - CY; U = dXc * math.sin(ANG) + dYc * math.cos(ANG); V = dXc * math.cos(ANG) - dYc * math.sin(ANG)
+H = HN; gy, gx = np.gradient(H, CELL); sl = np.hypot(gx, gy)
+fine = fbm(3.2, 3.2, 4, 101, uu=U, vv=V) - .5
+H = H + fine * np.where(H > .8, .12 + .9 * ss(.25, .8, sl), .05)
+WATER = np.full((N, N), -99., np.float32)
+for k, r in RIVERS.items():
+    d, s = polyline_field(r["xy"]); w = (r["w"][0] + (r["w"][1] - r["w"][0]) * s) * (1 + .25 * np.sin(s * 90))
+    bed = np.interp(s, r["t"], r["bed"])
+    if k == "main": bed = np.where((s > T_APEX) & (fanN < 20), np.minimum(bed, fanN - .7), bed)
+    bed = ndi.gaussian_filter(bed, 4)
+    target = np.where(d < w, bed - .55 * (1 - (d / w) ** 2), bed + np.minimum((d - w) * .42, .55 + (d - w) * .12) + .18 * np.clip(d - w - 2, 0, None) ** 2)
+    H = np.where(d < w + 9, np.minimum(H, target), H)
+    WATER = np.where(d < w * 1.5 + .4, np.maximum(WATER, bed + .16), WATER)
+H = np.where(dchN < 6, np.minimum(H, -.6 + .38 * np.clip(dchN + .4, 0, None) + .12 * np.clip(dchN - 2, 0, None) ** 2), H)
+# 牛軛湖：截彎取直留下的舊河道
+OX = to_xy(70, -76); a0 = math.atan2(to_xy(60, -68)[1] - OX[1], to_xy(60, -68)[0] - OX[0])
+q = np.linspace(a0 + .75, a0 + 2 * math.pi - .75, 60); oxp = np.stack([OX[0] + 5.6 * np.cos(q), OX[1] + 4.6 * np.sin(q)], 1)
+do, so_ = polyline_field(oxp); wo = 1.15 * np.sin(np.clip(so_, .02, .98) * np.pi) ** .5; lev = float(np.median(H[do < 2])) - .35
+H = np.where(do < wo + 3, np.minimum(H, np.where(do < wo, lev - .6 * (1 - (do / wo) ** 2), lev + .35 * (do - wo))), H); WATER = np.where(do < wo + .5, np.maximum(WATER, lev - .08), WATER)
+WATER = np.where(WATER < .07, -99, WATER)
 
 # ---------- 水壩與水庫 ----------
-rb = RIVERS["basin"]
-segb = np.r_[0, np.cumsum(np.hypot(*np.diff(rb["xy"], axis=0).T))]; sb = segb / segb[-1]
-di = int(np.searchsorted(sb, 0.2)); DAM = rb["xy"][di]
-FL = rb["xy"][di + 3] - rb["xy"][di - 3]; FL = FL / np.linalg.norm(FL)
-DAM_BED = float(np.interp(0.2, rb["sl"], rb["bed"])); DAM_LEVEL = DAM_BED + 6.5
+rb = RIVERS["basin"]; T_DAM = .235; DAM = at(rb, T_DAM); i0 = int(np.searchsorted(rb["cum"], T_DAM)); FL = rb["xy"][i0 + 4] - rb["xy"][i0 - 4]; FL /= np.linalg.norm(FL)
+DAM_BED = float(np.interp(T_DAM, rb["t"], rb["bed"])); LEVEL = DAM_BED + 5.2
+along = (X - DAM[0]) * FL[0] + (Y - DAM[1]) * FL[1]; lab, _ = ndi.label((H < LEVEL) & (along < 0) & (np.hypot(X - DAM[0], Y - DAM[1]) < 60))
+sp = at(rb, T_DAM * .8); RES = lab == lab[int(round((HALF - sp[1]) / CELL)), int(round((sp[0] + HALF) / CELL))]
+WATER = np.where(ndi.binary_dilation(RES, iterations=3) & (along < .3), LEVEL, WATER)
+print("reservoir area", round(float(RES.sum() * CELL ** 2)), "level", round(LEVEL, 1), "touches crest?", bool((RES & (np.hypot(X - DAM[0], Y - DAM[1]) > 57)).any()))
 
-# 水庫範圍：水壩上游、低於水位、和壩址相連的谷地
-up = (rb["s"] > 0.03) & (rb["d"] < 20) & (((X - DAM[0]) * FL[0] + (Y - DAM[1]) * FL[1]) < -0.8)
-lab, _ = ndi.label(up & (H < DAM_LEVEL))
-seed_pt = rb["xy"][int(np.searchsorted(sb, 0.17))]
-sl_ = lab[int(round((HALF - seed_pt[1]) / CELL)), int(round((seed_pt[0] + HALF) / CELL))]
-RES = (lab == sl_) & (sl_ > 0)
-Image.fromarray((RES * 255).astype(np.uint8)).save(os.path.join(OUT, "reservoir.png"))
-print("reservoir cells", int(RES.sum()), "level", round(DAM_LEVEL, 2))
-H = H.astype(np.float32); np.save(os.path.join(OUT, "height.npy"), H); H.tofile(os.path.join(OUT, "height.f32"))
+H = H.astype(np.float32); H.tofile(os.path.join(OUT, "height.f32")); np.save(os.path.join(OUT, "height.npy"), H); WATER.astype(np.float32).tofile(os.path.join(OUT, "water.f32"))
 def pl(a, k=1): return [[round(float(p[0]), 2), round(float(p[1]), 2)] for p in a[::k]]
-pt = lambda u, v: [round(c, 2) for c in to_xy(u, v)]
-meta = {"half": HALF, "n": N,
-        "rivers": {k: {"xy": pl(r["xy"], 4), "bed": [round(float(b), 2) for b in np.interp(np.linspace(0, 1, len(r["xy"][::4])), r["sl"], r["bed"])], "w": r["w"]} for k, r in RIVERS.items()},
-        "distributaries": [pl(p) for p in DISTRIB],
-        "dam": {"xy": [float(DAM[0]), float(DAM[1])], "bed": DAM_BED, "level": DAM_LEVEL},
-        "points": {"crest": pt(52, 40), "gorge": pt(28, 8), "fan": [float(APEX[0]), float(APEX[1])], "oxbow": [float(OX[0]), float(OX[1])],
-                   "delta": [float(MOUTH[0]), float(MOUTH[1])], "basin": [float(BASIN_C[0]), float(BASIN_C[1])], "lagoon": [float(LAGC[0]), float(LAGC[1])],
-                   "terraces": pt(-68, -32), "marineTerrace": pt(0, 66), "islet": [float(ISLET[0]), float(ISLET[1])],
-                   "riceTerrace": pt(-12, 8), "tea": pt(-36, 4), "reservoir": [float(DAM[0]), float(DAM[1])]}}
+pt = lambda u, v: [round(c, 2) for c in to_xy(u, v)]; P2 = lambda p: [round(float(p[0]), 2), round(float(p[1]), 2)]
+sm = ndi.gaussian_filter(H, 3); gy, gx = np.gradient(sm, CELL); gs = np.degrees(np.arctan(np.hypot(gx, gy))); wet = ndi.distance_transform_edt(~((WATER > H) | (H < .25))) * CELL
+bdN = up(bd, 1); dDel = np.hypot(X - at(rm, .8)[0], Y - at(rm, .8)[1])
+city = np.clip(1.35 - bdN / (BR * 1.0), 0, 1) * (wet > 1.1) * (gs < 13)
+port = np.clip(1.3 - dDel / 17, 0, 1) * (wet > 1.1) * (gs < 9)
+fanm = (fanN < 20) & (up(fd, 1) < 36); farm = np.maximum(ss(11, 6, gs), fanm * ss(24, 15, gs)) * (H > .7) * (H < 13) * (wet > 1.0) * (city < .12) * (port < .12) * ss(3.5, 6, up(cd, 1)) * (np.hypot(X - ISLET[0], Y - ISLET[1]) > 30)
+np.stack([farm, np.maximum(city, port), ss(.0, 2.5, H - .9) * ss(.35, .8, wet)], 0).astype(np.float32).tofile(os.path.join(OUT, "masks.f32"))
+meta = {"half": HALF, "n": N, "rivers": {k: {"xy": pl(r["xy"], 4), "w": r["w"]} for k, r in RIVERS.items()}, "distributaries": [pl(p) for p in DISTRIB],
+        "dam": {"xy": P2(DAM), "dir": P2(FL), "bed": DAM_BED, "level": LEVEL},
+        "points": {"crest": pt(52, 40), "gorge": pt(30, 14), "fan": P2(APEX + ax2 * 14), "oxbow": P2(OX), "delta": P2(MOUTH), "basin": P2(BASIN_C), "port": P2(at(rm, .8)), "lagoon": P2(LAGC), "terraces": P2(TC),
+                   "marineTerrace": pt(0, 68), "islet": P2(ISLET), "riceTerrace": pt(-10, 8), "tea": pt(-40, 2), "reservoir": P2(at(rb, .12))}}
 json.dump(meta, open(os.path.join(OUT, "water.json"), "w"), ensure_ascii=False)
-print("height", round(float(H.min()), 1), round(float(H.max()), 1), "land%", round(float((H > 0).mean() * 100), 1))
+gy, gx = np.gradient(H, CELL); g = np.degrees(np.arctan(np.hypot(gx, gy))); L_ = H > .5
+print("height", round(float(H.min()), 1), round(float(H.max()), 1), "slope>30/45/60 %", [round(float((g[L_] > t).mean() * 100), 1) for t in (30, 45, 60)])

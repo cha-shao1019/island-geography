@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>蓋婭星球滑動導覽示意</title>
+<meta name="claude:search" content="蓋婭・地理星球的滑動導覽互動示意稿。往下捲動時，鏡頭沿著 3D 星球飛過十三個區域，分成五個問題，搭配季風、板塊、洋流箭頭與雨溫圖，最後進入夜晚燈光與家鄉島。深色太空背景、琥珀色重點。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@900&display=swap">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/examples/jsm/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<style>
+:root{color-scheme:dark;--bg:#04060b;--ink:#f4f1ea;--mute:#b9b8b6;--acc:#f2a541;--line:rgba(255,255,255,.16)}
+*{box-sizing:border-box;min-width:0}html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.8 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Noto Serif TC",serif;font-weight:900;line-height:1.22;margin:0;word-break:keep-all;overflow-wrap:anywhere;text-shadow:0 2px 24px rgba(0,0,0,.6)}
+button,a.btn{font:inherit;font-size:15px;color:var(--ink);background:rgba(4,6,11,.45);border:1px solid rgba(255,255,255,.28);border-radius:99px;min-height:44px;padding:9px 20px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+button:hover{border-color:var(--ink)}.pri{background:var(--acc)!important;color:#1a1206!important;border-color:transparent!important;font-weight:700}
+:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#stage,#pins,#shade{position:fixed;inset:0;height:100lvh}#stage canvas{display:block;touch-action:pan-y!important;cursor:grab}
+#pins{pointer-events:none;overflow:hidden;z-index:2}
+#shade{pointer-events:none;z-index:1;background:linear-gradient(90deg,rgba(4,6,11,.94),rgba(4,6,11,.66) 36%,transparent 58%);transition:opacity .6s}
+.gpin{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;background:none;border:0;padding:0;min-height:0;opacity:0;transition:opacity .35s;pointer-events:none}
+.gpin.on{opacity:1}.gpin span{padding:4px 12px;border-radius:99px;background:rgba(8,11,18,.8);border:1px solid rgba(255,255,255,.2);font-size:14px;line-height:1.5;white-space:nowrap}
+.gpin i{width:1px;height:16px;background:rgba(255,255,255,.5)}.gpin b{width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 12px var(--acc)}
+.gpin-note span{background:none;border:0;font-weight:700;text-shadow:0 0 6px #000,0 0 14px #000}.gpin-note i,.gpin-note b{display:none}
+</style></head><body>
+<div id="stage"></div><div id="shade"></div><div id="pins"></div>
+<style>
+header{position:fixed;z-index:6;top:20px;left:28px;right:28px;display:flex;justify-content:space-between;gap:12px;pointer-events:none}header>*{pointer-events:auto}
+.brand{display:flex;gap:10px;align-items:center;font-weight:500;background:rgba(4,6,11,.5);border:1px solid var(--line);border-radius:99px;padding:5px 16px}.brand::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--acc)}
+.brand small{color:var(--mute);font-size:13px}
+#rail{position:fixed;z-index:6;right:28px;top:50%;transform:translateY(-50%);display:grid;gap:2px;justify-items:end;transition:opacity .4s}
+#rail button{background:none;border:0;padding:4px 0;min-height:40px;gap:12px;color:var(--mute);font-size:14px;text-shadow:0 0 8px #000,0 0 3px #000}
+#rail button::after{content:"";width:4px;height:30px;border-radius:4px;background:linear-gradient(var(--acc) var(--p,0%),rgba(255,255,255,.25) var(--p,0%))}
+#rail button span{opacity:0;transition:opacity .25s}#rail:hover span,#rail .on span,#rail :focus-visible span{opacity:1}#rail .on{color:var(--ink);font-weight:700}
+#bar{display:none}
+#free{position:fixed;z-index:7;left:50%;bottom:28px;transform:translateX(-50%);display:none;white-space:nowrap}
+.freelook main{visibility:hidden}.freelook #shade{opacity:0}.freelook #free{display:inline-flex}.freelook #rail{opacity:.25}
+@media(max-width:760px){header{top:12px;left:12px;right:12px}.brand{font-size:15px;padding:4px 13px}.brand small{display:none}
+ #rail{display:none}#bar{display:flex;gap:4px;position:fixed;z-index:6;top:66px;left:14px;right:14px}#bar i{flex:1;height:3px;border-radius:3px;background:linear-gradient(90deg,var(--acc) var(--p,0%),rgba(255,255,255,.28) var(--p,0%))}
+ #shade{background:linear-gradient(0deg,rgba(4,6,11,.97) 30%,rgba(4,6,11,.75) 46%,transparent 62%)}}
+</style>
+<header><div class="brand">蓋婭 <small>滑動導覽・互動示意稿</small></div><button id="skip">跳過導覽</button></header>
+<nav id="rail" aria-label="導覽章節"></nav><div id="bar" aria-hidden="true"></div>
+<button id="free" class="pri">回到導覽</button>
+<style>
+main{position:relative;z-index:3;pointer-events:none}section{height:190vh;height:190svh;position:relative}section.ch{height:150vh;height:150svh}section:first-child{height:130vh;height:130svh}section:last-child{height:100vh;height:100svh}
+.in{position:sticky;top:0;height:100vh;height:100svh;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:90px 0 60px clamp(24px,5.5vw,88px);width:min(560px,46vw);opacity:var(--o,0);transform:translateY(calc(var(--y,0)*1px))}
+.in>*{pointer-events:auto}.in.off>*{pointer-events:none}
+h1{font-size:clamp(38px,4.8vw,64px)}h2{font-size:clamp(30px,3.2vw,44px)}.ch h2{font-size:clamp(34px,4.2vw,56px)}
+.like{color:var(--acc);font-size:15px;margin-top:6px}p{margin:16px 0 0;color:#dddbd5;max-width:30em}.hint{font-size:14px;color:var(--mute)}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
+.num{color:var(--acc);font-weight:700;font-size:16px;margin-bottom:8px}
+figure{margin:22px 0 0;width:min(100%,400px)}figcaption{font-size:14px;color:var(--mute);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+svg{display:block;width:100%;height:auto;margin-top:6px}svg text{font:12px "Noto Sans TC",sans-serif;fill:#b9b8b6}
+.rng{display:grid;gap:10px;margin-top:10px}.rng div{display:grid;grid-template-columns:7em 1fr;align-items:center;font-size:14px;gap:10px}.rng s{display:block;height:24px;position:relative;text-decoration:none;background:rgba(255,255,255,.09);border-radius:4px}
+.rng u{position:absolute;inset:0 auto 0 auto;text-decoration:none;border-radius:4px;background:linear-gradient(90deg,#5fa8e8,#f2a541);min-width:3px}.rng em{position:absolute;font-style:normal;top:0;line-height:24px;font-size:13px;white-space:nowrap}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:16px;font-size:14px;color:var(--mute)}.key i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px}
+#load{position:fixed;z-index:9;left:0;right:0;bottom:24px;text-align:center;font-size:14px;color:var(--mute);pointer-events:none}
+@media(max-width:760px){body{font-size:16px}.in{width:100%;justify-content:flex-end;padding:0 20px 26px}section{height:170svh}figure{margin-top:12px}p{margin-top:10px;line-height:1.7}svg{max-height:112px}.row{margin-top:14px}.num{margin-bottom:4px}.ch .in{padding-bottom:60px}}
+</style>
+<main id="main"></main><div id="load" role="status">星球載入中…</div>
+<script type="module">
+import { createGlobe } from './globe.js';
+const KEY={Dfa:['溫帶大陸性','#28dce1'],Cfb:['溫帶海洋性','#5ac83c'],BWh:['熱沙漠','#e63228'],Dfc:['針葉林','#147882'],BSk:['冷草原','#f5d76e']};
+const note=(id,label,at)=>({id,label,at,kind:'note',prio:9,basePrio:9,hidden:true});
+// 每一站：v=[經度,緯度,距離]；c=[最暖月,最冷月,年雨量,雨季型態]，數字取自網站的 climate.bin
+const ST=[
+ {t:'hero',v:[62,22,4.3]},
+ {t:'ch',n:'季風',q:'同一片海岸，為什麼夏天多雨、冬天乾冷？',p:'從家鄉島出發，跟著季節改變方向的風往南走。',v:[116,18,3.5],ar:['summer'],nt:['n-summer']},
+ {id:'home',h:'家鄉島',like:'臺灣',p:'北回歸線從島上穿過。夏天吹來暖濕的海風，一年的雨大多集中在夏季。',v:[126.6,23.6,2.15],c:[31,16,1225,.9],go:1},
+ {id:'monsoon-east',h:'東岸季風區',like:'中國東部、朝鮮半島',p:'夏天陸地比海洋熱，風從海上吹進來下雨；冬天反過來，風從內陸吹出去，又乾又冷。',v:[116,31,2.4],c:[25,-1,897,.9],ar:['summer','winter'],nt:['n-summer','n-winter']},
+ {id:'archipelago',h:'南向半島與群島',like:'東南亞',p:'靠近赤道，四季幾乎不分，每個月都下雨。',v:[113,2,2.4],c:[25,24,2478,.08]},
+ {id:'subcontinent',h:'次大陸',like:'南亞（印度）',p:'乾季和雨季分得最清楚的地方。農民等的就是夏季風帶來的第一場大雨。',v:[80,11,2.45],c:[27,20,1781,.9],ar:['sw'],nt:['n-sw']},
+ {t:'ch',n:'板塊',q:'最高的山，為什麼會長在陸地中間？',p:'風停下來，改看腳下。兩塊陸地正在互相推擠。',v:[84,20,3.1],ar:['push'],nt:['n-push']},
+ {id:'roof',h:'世界屋脊',like:'青藏高原、喜馬拉雅山',p:'次大陸往北推，兩邊都是輕的大陸地殼，誰也沉不下去，只好往上堆成最高的山和高原。',v:[85,29,2.15],ar:['push','resist'],nt:['n-push','n-resist']},
+ {id:'arc',h:'東方島弧',like:'日本',p:'這裡是另一種撞法：比較重的海洋板塊往下鑽，在外海留下深海溝，在陸地這一側冒出一串火山島。',v:[144,35,2.3],ar:['sub'],nt:['n-sub','n-trench']},
+ {t:'ch',n:'離海多遠',q:'緯度差不多，為什麼冬天差了 13 度？',p:'地表換上氣候類型的顏色。從內陸往西走到海邊，看顏色怎麼變。',v:[10,50,3.3],k:1,key:['Dfa','Cfb','BWh','Dfc','BSk']},
+ {id:'interior',h:'北大陸內陸',like:'東歐、俄羅斯、中亞',p:'離海太遠，沒有海水幫忙調節溫度，夏天熱得快，冬天也冷得快。',v:[46,53,2.6],k:1,r:0},
+ {id:'west-coast',h:'北大陸西岸',like:'西歐、北歐、地中海沿岸',p:'西風一年到頭把海上的空氣吹上岸。冬天不太冷，夏天也不太熱。',v:[-42,49,2.5],k:1,ar:['west'],nt:['n-west'],r:1},
+ {id:'dry-belt',h:'乾燥帶',like:'西亞、北非',p:'空氣在副熱帶高壓下方往下沉，雲很難長出來。一年的雨量只有 40 毫米，人跟著外來河和綠洲生活。',v:[36,26,2.5],k:1,c:[28,12,40,0]},
+ {t:'ch',n:'赤道兩側',q:'雨林的隔壁，為什麼會有沙漠？',p:'往南跨過赤道，地面從深綠變成土黃。',v:[-18,-12,3.7]},
+ {id:'south',h:'南大陸',like:'漠南非洲',p:'從赤道往南走，雨林、莽原、沙漠一條一條排開。東邊的高原正沿著裂谷慢慢張開。',v:[28,-11,2.8],ar:['r1','r2'],nt:['n-rain','n-desert','n-rift']},
+ {id:'new-south',h:'新大陸南段',like:'中南美洲',p:'西岸外有一道寒流往赤道流，冷海水上方的空氣很穩定，下不了雨，海岸就成了沙漠。同一道海流也帶來豐富的漁場。',v:[-84,-20,2.5],c:[22,15,40,0],cn:'西岸沿海的雨溫圖',ar:['cold'],nt:['n-cold']},
+ {t:'ch',n:'人住哪裡',q:'有了平原和水，人就會住下來嗎？',p:'最後兩站看人怎麼使用土地，然後把燈關掉。',v:[-118,22,3.6]},
+ {id:'new-north',h:'新大陸北段',like:'美國、加拿大',p:'西邊的高山擋住水氣，山後是乾燥盆地；中間的大平原是機械耕作的大農業帶。',v:[-106,40,2.6]},
+ {id:'lone',h:'孤陸與雙島',like:'澳洲、紐西蘭',p:'內陸幾乎都是沙漠，人集中在比較濕潤的東南沿海。',v:[134,-28,2.6]},
+ {t:'night',n:'人住哪裡',h:'關燈之後',p:'亮的地方，就是人住的地方。回想剛才經過的平原、沙漠和高山，燈光避開了哪些地方？',v:[112,30,2.7],night:1},
+ {t:'end',h:'接下來，你想去哪裡？',p:'從家鄉島開始，或自己轉動星球。',v:[122,20,4]},
+];
+const esc=s=>s,tot=ST.length;
+function clim([w,c,r,s],lat,cn='雨溫圖'){const X=i=>34+i*27,pk=lat>=0?6:0,M=[...Array(12)].map((_,m)=>{const k=Math.cos((m-pk)/12*Math.PI*2);return[(w+c)/2+(w-c)/2*k,Math.max(0,r/12*(1+s*k))]});
+ const P=v=>112-v/300*96,T=v=>100-(v+5)/40*88;
+ return `<figure><figcaption><span>${cn}</span><span>年雨量 ${r} 毫米・氣溫 ${c}～${w}°C</span></figcaption><svg viewBox="0 0 380 132" role="img" aria-label="各月氣溫與雨量">
+ <path d="M28 112H352M28 64H352" stroke="rgba(255,255,255,.16)"/><text x="356" y="116">0</text><text x="356" y="68">150</text>
+ ${M.map((m,i)=>`<rect x="${X(i)-8}" y="${P(m[1])}" width="16" height="${112-P(m[1])}" rx="2" fill="#6fb0f2"/>`).join('')}
+ <path d="M${M.map((m,i)=>X(i)+' '+T(m[0])).join('L')}" fill="none" stroke="#f2a541" stroke-width="2.5"/>
+ ${[0,3,6,9].map(i=>`<text x="${X(i)}" y="128" text-anchor="middle">${i+1} 月</text>`).join('')}</svg></figure>`}
+function rng(n){const D=[['北大陸內陸',-13,21],['北大陸西岸',0,17]],x=v=>(v+20)/50*100;
+ return `<figure><figcaption><span>最冷月到最暖月的氣溫</span></figcaption><div class="rng">${D.slice(0,n+1).map(d=>`<div><span>${d[0]}</span><s><u style="left:${x(d[1])}%;width:${x(d[2])-x(d[1])}%"></u><em style="right:${102-x(d[1])}%">${d[1]}°</em><em style="left:${x(d[2])+2}%">${d[2]}°</em></s></div>`).join('')}</div></figure>`}
+let num=0,ch=0;
+document.getElementById('main').innerHTML=ST.map((s,i)=>{
+ let b;
+ if(s.t==='hero')b=`<h1>一顆星球，讀完整本地理。</h1><p>往下滑，從太空一路飛過 13 個區域。每一段先丟一個問題，再到現場找答案。</p><div class="row"><button class="pri" data-to="1">開始導覽</button><button data-free>直接探索星球</button></div><p class="hint">隨時可以拖曳星球往旁邊看，放手就會回到路線上。</p>`;
+ else if(s.t==='ch')b=`<div class="num">第 ${++ch} 段・${s.n}</div><h2>${s.q}</h2><p>${s.p}</p>${s.key?`<div class="key">${s.key.map(k=>`<span><i style="background:${KEY[k][1]}"></i>${KEY[k][0]}</span>`).join('')}</div>`:''}`;
+ else if(s.t==='night')b=`<h2>${s.h}</h2><p>${s.p}</p>`;
+ else if(s.t==='end')b=`<h2>${s.h}</h2><p>${s.p}</p><div class="row"><a class="btn pri" href="https://island-geography.vercel.app/island">進入家鄉島</a><button data-free>自由探索星球</button><button data-to="0">再看一次</button></div>`;
+ else b=`<div class="num">${++num} / 13</div><h2>${s.h}</h2><div class="like">像現實中的${s.like}</div><p>${s.p}</p>${s.c?clim(s.c,s.v[1],s.cn):''}${s.r!=null?rng(s.r):''}<div class="row"><button data-free>停在這裡看看</button></div>`;
+ return `<section class="${s.t||''}" data-i="${i}"><div class="in">${b}</div></section>`}).join('');
+const secs=[...document.querySelectorAll('section')],ins=secs.map(s=>s.firstElementChild);
+const chs=ST.map((s,i)=>s.t==='ch'?i:-1).filter(i=>i>=0),ends=[...chs.slice(1),tot-1];
+rail.innerHTML=chs.map(i=>`<button data-to="${i}"><span>${ST[i].n}</span></button>`).join('');bar.innerHTML=chs.map(()=>'<i></i>').join('');
+const mob=matchMedia('(max-width:760px)'),calm=matchMedia('(prefers-reduced-motion:reduce)').matches,q=new URLSearchParams(location.search).get('q');
+let tops=[],cur=-1,G=null,free=false;
+const measure=()=>{tops=secs.map(s=>[s.offsetTop,s.offsetHeight])};
+const lite=q?q==='low':innerWidth<760||(navigator.hardwareConcurrency??8)<=4;
+const ss=(a,b,x)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)};
+function upd(){
+ if(free||!tops.length)return;const y=scrollY,vh=innerHeight;let f=0;
+ // 每一站停留時鏡頭不動；文字淡出到下一站淡入之間才飛
+ tops.forEach(([t,h],i)=>{const a=(y-t)/vh,end=(h-vh)/vh,o=Math.min(i?ss(-.35,-.05,a):1,i<tot-1?1-ss(end+.02,end+.3,a):1);
+  ins[i].style.setProperty('--o',o.toFixed(3));ins[i].classList.toggle('off',o<.5);ins[i].style.setProperty('--y',calm?0:(1-o)*(a<0?26:-26));
+  if(i<tot-1&&a>=end)f=i+ss(0,1,Math.min(1,(a-end)))});
+ const i=Math.min(tot-2,Math.floor(f)),k=f-i,A=ST[i].v,B=ST[i+1].v,n=Math.round(f),s=ST[n],m=mob.matches;
+ chs.forEach((c,j)=>{const p=Math.min(100,Math.max(0,(f-c+.5)/(ends[j]-c)*100));rail.children[j].style.setProperty('--p',p+'%');bar.children[j].style.setProperty('--p',p+'%');rail.children[j].classList.toggle('on',f>=c-.5&&f<ends[j]-.5)});
+ if(!G)return;
+ const rad=Math.PI/180,ang=Math.acos(Math.min(1,Math.sin(A[1]*rad)*Math.sin(B[1]*rad)+Math.cos(A[1]*rad)*Math.cos(B[1]*rad)*Math.cos((A[0]-B[0])*rad)));
+ const kk=m?1.36:1;G.setScrub(A,B,k,(A[2]+(B[2]-A[2])*k)*kk+Math.sin(Math.PI*k)*ang*.55);
+ if(n!==cur){cur=n;G.setFrame(m?0:-.34,m?.36:0);G.setNight(!!s.night);G.setClimate(!!s.k);G.showArrows(s.ar||[]);
+  G.showPins([...(s.nt||[]),...(s.id?[s.id]:[]),...(s.t==='hero'||s.t==='end'?['home','roof','dry-belt','interior','south','subcontinent']:[])]);G.highlight(s.id||null)}
+}
+function go(i){setFree(false);scrollTo({top:tops[i][0]+(i?innerHeight*.25:0),behavior:calm?'auto':'smooth'})}
+let keep=0;
+function setFree(v){if(free===v)return;free=v;document.body.classList.toggle('freelook',v);if(!G)return;
+ if(v){keep=scrollY;document.documentElement.style.overflow='hidden';G.setFrame(0,0);G.freeLook();G.showPins(null)}else{document.documentElement.style.overflow='';cur=-1;scrollTo(0,keep);upd()}}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-to],[data-free]');if(!t)return;t.dataset.to!=null?go(+t.dataset.to):setFree(true)});
+skip.onclick=()=>go(tot-1);document.getElementById('free').onclick=()=>setFree(false);
+addEventListener('keydown',e=>{if(e.key==='Escape'&&free)return setFree(false);const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d&&!free){e.preventDefault();go(Math.min(tot-1,Math.max(0,cur+d)))}});
+addEventListener('scroll',upd,{passive:true});addEventListener('resize',()=>{measure();cur=-1;upd()});
+// 導覽中拖曳＝暫時偏開看旁邊（觸控只接橫向，直向留給捲動）
+let d=null;stage.addEventListener('pointerdown',e=>{if(!free)d=[e.clientX,e.clientY]});
+addEventListener('pointermove',e=>{if(!d||free||!G)return;G.peek(e.clientX-d[0],e.pointerType==='mouse'?e.clientY-d[1]:0,true);d=[e.clientX,e.clientY]});
+for(const n of['pointerup','pointercancel'])addEventListener(n,()=>{d=null;G?.peek(0,0,false)});
+measure();upd();document.fonts?.ready.then(()=>{measure();upd()});
+const msg=document.getElementById('load');
+try{
+ G=createGlobe({container:stage,pinLayer:pins,lite,reduceMotion:calm,onReady(){msg.remove()},onError(m){msg.textContent=m}});window.G=G;
+ const P={home:[126.6,23.6],'monsoon-east':[114,33],archipelago:[110,3],subcontinent:[80,13],roof:[86,32],arc:[141,38],interior:[48,55],'west-coast':[-44,50],'dry-belt':[36,27],south:[20,-14],'new-south':[-72,-18],'new-north':[-112,42],lone:[130,-27]};
+ G.setPins([...ST.filter(s=>s.id).map(s=>({id:s.id,label:s.h,at:P[s.id],prio:5,basePrio:5,kind:'region'})),
+  note('n-summer','夏季風：海吹向陸',[127,19]),note('n-winter','冬季風：陸吹向海',[106,46]),note('n-sw','夏季西南風',[64,3]),note('n-push','次大陸往北推',[76,19]),note('n-resist','北大陸',[92,43]),
+  note('n-sub','海洋板塊往下鑽',[161,34]),note('n-trench','海溝',[150,27]),note('n-west','西風',[-70,54]),note('n-rain','雨林',[8,-1]),note('n-desert','沙漠',[10,-22]),note('n-rift','裂谷張開',[46,-20]),note('n-cold','寒流',[-97,-30])]);
+ const sea='#bfe4ff',pl='#f2a541';
+ G.setArrows([{id:'summer',from:[140,10],to:[119,30],color:sea},{id:'winter',from:[98,50],to:[116,36],color:'#e9eef5'},{id:'sw',from:[60,-2],to:[78,13],color:sea},
+  {id:'push',from:[80,8],to:[83,25],color:pl,w:.007,lift:.04},{id:'resist',from:[90,46],to:[87,36],color:pl,w:.007,lift:.04},{id:'sub',from:[164,31],to:[148,36],color:pl,w:.007,lift:.04},
+  {id:'west',from:[-82,50],to:[-54,50],color:sea},{id:'r1',from:[42,-14],to:[33,-14],color:pl,w:.006,lift:.04},{id:'r2',from:[45,-14],to:[53,-14],color:pl,w:.006,lift:.04},{id:'cold',from:[-84,-46],to:[-94,-16],color:'#57c7ff',lift:.03}]);
+ upd();G.jump();
+}catch(e){msg.textContent='3D 星球沒辦法顯示：'+e.message}
+</script></body></html>
