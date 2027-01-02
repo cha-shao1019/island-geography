@@ -181,31 +181,70 @@ g.output(sock(b.outputs, "BSDF"))
 terrain.data.materials.append(mat); volc.data.materials.append(mat)
 
 # ---------- 水面：直接用 gen.py 算好的水面高度 ----------
-def water_mat(name, tint, dens, rough=.03, bump=.08, scale=1.2):
+TIMES = []                                                   # (節點輸入, 每秒變化量)：算動畫時逐格更新
+def tval(w, rate):
+    v = w.add("ShaderNodeValue"); v.outputs[0].default_value = 0; TIMES.append((v.outputs[0], rate)); return v.outputs[0]
+def water_mat(name, tint, dens, rough=.03, bump=.08, scale=1.2, river=False):
     m = bpy.data.materials.new(name); w = NT(m); bb = w.bsdf()
     sock(bb.inputs, "Base Color").default_value = (.9, .97, 1, 1); sock(bb.inputs, "Roughness").default_value = rough; sock(bb.inputs, "IOR").default_value = 1.333
     sock(bb.inputs, "Transmission Weight").default_value = 1.0
     tc2 = w.add("ShaderNodeTexCoord"); bmp = w.add("ShaderNodeBump"); sock(bmp.inputs, "Strength").default_value = bump
-    w.set(sock(bmp.inputs, "Height"), w.noise(sock(tc2.outputs, "Object"), scale, 4, .5)); w.link(sock(bmp.outputs, "Normal"), sock(bb.inputs, "Normal"))
+    nz = w.add("ShaderNodeTexNoise", noise_dimensions="4D"); w.link(sock(tc2.outputs, "Object"), sock(nz.inputs, "Vector")); sock(nz.inputs, "Scale").default_value = scale; sock(nz.inputs, "Detail").default_value = 4; w.link(tval(w, .8 if river else .3), sock(nz.inputs, "W")); nf_ = sock(nz.outputs, "Fac")
+    w.link(nf_, sock(bmp.inputs, "Height")); w.link(sock(bmp.outputs, "Normal"), sock(bb.inputs, "Normal")); surf = sock(bb.outputs, "BSDF")
+    if river:                                                 # 坡度陡的河段翻白水
+        at = w.add("ShaderNodeAttribute"); at.attribute_name = "rapid"; n2 = w.add("ShaderNodeTexNoise", noise_dimensions="4D"); w.link(sock(tc2.outputs, "Object"), sock(n2.inputs, "Vector")); sock(n2.inputs, "Scale").default_value = 3.2; sock(n2.inputs, "Detail").default_value = 6; sock(n2.inputs, "Roughness").default_value = .7; w.link(tval(w, 1.6), sock(n2.inputs, "W"))
+        f_ = w.math("MULTIPLY", w.mr(w.math("ADD", sock(n2.outputs, "Fac"), w.math("MULTIPLY", sock(at.outputs, "Fac"), .22)), .60, .74), w.mr(sock(at.outputs, "Fac"), .05, .7, 0, .75)); fo = w.add("ShaderNodeBsdfDiffuse"); sock(fo.inputs, "Color").default_value = (.8, .85, .85, 1)
+        mx = w.add("ShaderNodeMixShader"); w.link(f_, mx.inputs[0]); w.link(surf, mx.inputs[1]); w.link(fo.outputs[0], mx.inputs[2]); surf = mx.outputs[0]
     vol = w.add("ShaderNodeVolumeAbsorption"); sock(vol.inputs, "Color").default_value = (*tint, 1); sock(vol.inputs, "Density").default_value = dens
-    w.output(sock(bb.outputs, "BSDF"), sock(vol.outputs, "Volume")); return m
+    w.output(surf, sock(vol.outputs, "Volume")); return m
 bpy.ops.mesh.primitive_cube_add(size=1, location=(15000, 0, -11)); sea = bpy.context.active_object; sea.name = "Sea"; sea.scale = (80000, 80000, 22)
-sea.data.materials.append(water_mat("Sea", (.03, .42, .55), .5, .05, .12, .5))
+def sea_mat():
+    """會動的海：外海湧浪（順著風向）→ 靠岸轉成平行海岸的碎浪；迎浪面強、潟湖與背風面弱。"""
+    wm_ = json.load(open(os.path.join(BASE, "wave.json"))); w_, h_ = wm_["w"], wm_["h"]; a = np.fromfile(os.path.join(BASE, "wave.f32"), "<f4").reshape(h_, w_, 3)[::-1]
+    im = bpy.data.images.new("WaveMap", w_, h_, float_buffer=True, is_data=True); im.pixels.foreach_set(np.concatenate([a, np.ones((h_, w_, 1), np.float32)], 2).astype(np.float32).ravel()); im.update(); im.pack()
+    m = bpy.data.materials.new("Sea"); w = NT(m); ge = w.add("ShaderNodeNewGeometry"); P_ = sock(ge.outputs, "Position"); M_ = w.math
+    mp = w.add("ShaderNodeMapping"); w.link(P_, sock(mp.inputs, "Vector")); c_ = wm_["cell"]; sock(mp.inputs, "Scale").default_value = (1 / (w_ * c_), 1 / (h_ * c_), 1); sock(mp.inputs, "Location").default_value = (-(wm_["x0"] - c_ / 2) / (w_ * c_), -(wm_["y1"] + c_ / 2 - h_ * c_) / (h_ * c_), 0)
+    it = w.add("ShaderNodeTexImage", interpolation="Cubic", extension="EXTEND"); it.image = im; w.link(sock(mp.outputs, "Vector"), sock(it.inputs, "Vector")); sp = w.add("ShaderNodeSeparateColor"); w.link(it.outputs[0], sp.inputs[0]); d = M_("MULTIPLY", sp.outputs[0], 24.0); ex = sp.outputs[1]
+    def n4(scale, det, rate, stretch=1.0, rough=.55):        # 隨時間變化的雜訊；stretch>1 會沿波峰方向拉長
+        mm = w.add("ShaderNodeMapping"); mm.vector_type = "TEXTURE"; w.link(P_, sock(mm.inputs, "Vector")); sock(mm.inputs, "Rotation").default_value = (0, 0, wm_["wind"]); sock(mm.inputs, "Scale").default_value = (1, stretch, 1)
+        n = w.add("ShaderNodeTexNoise", noise_dimensions="4D"); w.link(sock(mm.outputs, "Vector"), sock(n.inputs, "Vector")); sock(n.inputs, "Scale").default_value = scale; sock(n.inputs, "Detail").default_value = det; sock(n.inputs, "Roughness").default_value = rough; w.link(tval(w, rate), sock(n.inputs, "W")); return sock(n.outputs, "Fac")
+    big = n4(.055, 2, .05); mid = n4(.62, 3, .30, 2.4); chop = n4(2.7, 5, .8, 1.8, .6); fine = n4(9.0, 4, 1.3)
+    sx = w.add("ShaderNodeSeparateXYZ"); w.link(P_, sx.inputs[0]); al = M_("ADD", M_("MULTIPLY", sx.outputs[0], math.cos(wm_["wind"])), M_("MULTIPLY", sx.outputs[1], math.sin(wm_["wind"])))
+    warp = M_("ADD", M_("MULTIPLY", big, 17.0), M_("MULTIPLY", mid, 2.2))
+    swell = M_("SINE", M_("ADD", M_("MULTIPLY", M_("ADD", al, warp), 2 * math.pi / 2.5), tval(w, 2 * math.pi / 2.0)))                   # 往西南前進
+    ph = M_("FRACT", M_("ADD", M_("DIVIDE", M_("ADD", d, M_("ADD", M_("MULTIPLY", big, 9.0), M_("MULTIPLY", mid, 1.6))), 1.55), tval(w, 1 / 3.2)))      # 碎浪：沿離岸距離一道道往岸上推
+    near = w.mr(d, 7.5, 1.5); calm = M_("ADD", M_("MULTIPLY", ex, .88), .12); deepw = w.mr(d, 3, 14)
+    surf = M_("POWER", ph, 5.0)
+    hgt = M_("ADD", M_("MULTIPLY", M_("MULTIPLY", swell, .085), M_("MULTIPLY", deepw, calm)), M_("ADD", M_("MULTIPLY", mid, M_("MULTIPLY", calm, .48)), M_("ADD", M_("MULTIPLY", chop, M_("MULTIPLY", calm, .20)), M_("ADD", M_("MULTIPLY", fine, .03), M_("MULTIPLY", M_("MULTIPLY", surf, near), M_("MULTIPLY", ex, .28))))))
+    lp = w.add("ShaderNodeCameraData"); far = w.mr(sock(lp.outputs, "View Distance"), 60, 700); bmp = w.add("ShaderNodeBump"); w.link(w.mr(far, 0, 1, .62, .12), sock(bmp.inputs, "Strength")); sock(bmp.inputs, "Distance").default_value = .8; w.link(hgt, sock(bmp.inputs, "Height"))
+    # 白沫：最後一道拍岸浪、後面幾道碎浪、退去時的網狀泡沫、外海白浪花
+    lace = n4(2.4, 6, .35, 1, .68); brk = w.mr(n4(.20, 3, .08), .38, .58)
+    edge = M_("MULTIPLY", w.mr(M_("ADD", d, M_("MULTIPLY", M_("SUBTRACT", lace, .5), 1.6)), .75, .15), w.mr(ex, 0, .5, .25, 1))
+    lines = M_("MULTIPLY", M_("MULTIPLY", w.mr(ph, .40, .98), w.mr(M_("ADD", lace, M_("MULTIPLY", ph, .34)), .60, .86)), M_("MULTIPLY", M_("MULTIPLY", w.mr(d, 5.6, 1.8), brk), w.mr(ex, .15, .7)))
+    trail = M_("MULTIPLY", M_("MULTIPLY", w.mr(lace, .58, .72), w.mr(d, 3.2, .3)), M_("MULTIPLY", ex, .45))
+    caps = M_("MULTIPLY", M_("MULTIPLY", w.mr(M_("ADD", M_("MULTIPLY", chop, .55), M_("ADD", M_("MULTIPLY", mid, .45), M_("MULTIPLY", swell, .035))), .602, .640), deepw), M_("MULTIPLY", w.mr(ex, .45, .95), M_("MULTIPLY", w.mr(far, .0, .45, .85, .12), w.mr(n4(.045, 3, .03), .42, .60))))
+    foam = M_("MINIMUM", M_("ADD", M_("MAXIMUM", edge, lines), M_("ADD", trail, caps)), .93)
+    gl = w.bsdf(); sock(gl.inputs, "Base Color").default_value = (.9, .97, 1, 1); w.link(w.mr(far, 0, 1, .05, .22), sock(gl.inputs, "Roughness")); sock(gl.inputs, "IOR").default_value = 1.333; sock(gl.inputs, "Transmission Weight").default_value = 1.0; w.link(sock(bmp.outputs, "Normal"), sock(gl.inputs, "Normal"))
+    fo = w.add("ShaderNodeBsdfDiffuse"); sock(fo.inputs, "Color").default_value = (.82, .86, .86, 1); mx = w.add("ShaderNodeMixShader"); w.link(foam, mx.inputs[0]); w.link(sock(gl.outputs, "BSDF"), mx.inputs[1]); w.link(fo.outputs[0], mx.inputs[2])
+    vol = w.add("ShaderNodeVolumeAbsorption"); sock(vol.inputs, "Color").default_value = (.03, .42, .55, 1); sock(vol.inputs, "Density").default_value = .5; w.output(mx.outputs[0], sock(vol.outputs, "Volume")); return m
+sea.data.materials.append(water_mat("Sea", (.03, .42, .55), .5, .05, .12, .5) if SECTION else sea_mat())
 if SECTION:
     sea.scale = (sec["s"][1] - sec["s"][0] - .02, DEPTH - .02, 17.4 * VM["k"]); sea.location = (0, DEPTH / 2, -8.7 * VM["k"])
 if not SECTION:
     me = bpy.data.meshes.new("SeaFloor"); me.from_pydata([(-40000, -40000, -16.75), (40000, -40000, -16.75), (40000, 40000, -16.75), (-40000, 40000, -16.75)], [], [(0, 1, 2, 3)]); o_ = bpy.data.objects.new("SeaFloor", me); o_.location.x = 15000 * (not SECTION); scene.collection.objects.link(o_); me.materials.append(mat)
-DAM = meta["dam"]; FRESH = water_mat("Fresh", (.12, .42, .38), .9, .03, .05, 2.5); RESM = water_mat("ReservoirWater", (.06, .40, .40), .45, .02, .03, 1.5)
+DAM = meta["dam"]; FRESH = water_mat("Fresh", (.12, .42, .38), .9, .04, .22, 2.2, True); RESM = water_mat("ReservoirWater", (.06, .40, .40), .45, .02, .03, 1.5)
 isres = np.abs(WAT - DAM["level"]) < 1e-3
 def ndi_dil(k):                                               # 往外擴一格，讓相鄰兩段共用邊
     q = k.copy(); q[1:] |= k[:-1]; q[:-1] |= k[1:]; r_ = q.copy(); r_[:, 1:] |= q[:, :-1]; r_[:, :-1] |= q[:, 1:]; return r_
+RAP = np.fromfile(os.path.join(BASE, "s_rapid.f32"), "<f4").reshape(N, N)
 THK = np.fromfile(os.path.join(BASE, "s_thick.f32"), "<f4").reshape(N, N)
 def sheet(nm, k, m, th, rim):
-    o, _ = grid_mesh(nm, np.where(k, WAT, 0), keep=k); o.data.materials.append(m); sd = o.modifiers.new("t", "SOLIDIFY"); sd.thickness = th; sd.offset = -1; sd.use_rim = rim
+    o, v_ = grid_mesh(nm, np.where(k, WAT, 0), keep=k); o.data.materials.append(m)
+    at_ = o.data.attributes.new("rapid", "FLOAT", "POINT"); at_.data.foreach_set("value", RAP[((HALF - v_[:, 1]) / CELL).round().astype(int), ((v_[:, 0] + HALF) / CELL).round().astype(int)].astype(np.float32)); sd = o.modifiers.new("t", "SOLIDIFY"); sd.thickness = th; sd.offset = -1; sd.use_rim = rim
 RK_ = (WAT > -50) & (WAT > H - 1.2) & ~isres; NB = 8          # 河口分成幾段，越近海顏色越淡；沒有側壁，所以接海的地方看不到邊
 for b_ in range(NB + 1):
     k = RK_ & (THK >= b_ / NB) & (THK < (b_ + 1) / NB) ; k = k | (RK_ & ndi_dil(k)) & (THK >= b_ / NB)
-    if k.sum() > 4: sheet(f"Rivers{b_}", k, FRESH if b_ == NB else water_mat(f"Mouth{b_}", tuple(a + (c_ - a) * b_ / NB for a, c_ in zip((.03, .42, .55), (.12, .42, .38))), .9 * (b_ + .15) / NB, .03 + .02 * (1 - b_ / NB), .05, 2.5), 1.5, False)
+    if k.sum() > 4: sheet(f"Rivers{b_}", k, FRESH if b_ == NB else water_mat(f"Mouth{b_}", tuple(a + (c_ - a) * b_ / NB for a, c_ in zip((.03, .42, .55), (.12, .42, .38))), .9 * (b_ + .15) / NB, .04, .22, 2.2, True), 1.5, False)
 sheet("Reservoir", isres & (WAT > H - 1.5), RESM, 7, True)
 k = VW > 0; kk = k | np.roll(k, 2, 0) | np.roll(k, -2, 0) | np.roll(k, 2, 1) | np.roll(k, -2, 1)
 if SECTION:
@@ -411,7 +450,7 @@ for k, v in (("sun_elevation", math.radians(32)), ("sun_rotation", math.radians(
 bg = wn.new("ShaderNodeBackground"); sock(bg.inputs, "Strength").default_value = 0.25
 wo = wn.new("ShaderNodeOutputWorld"); world.node_tree.links.new(sky.outputs[0], bg.inputs[0]); world.node_tree.links.new(bg.outputs[0], sock(wo.inputs, "Surface"))
 sun = bpy.data.lights.new("Sun", "SUN"); sun.energy = 2.4; sun.angle = math.radians(1.2); sun.color = (1.0, 0.95, 0.88)
-so = bpy.data.objects.new("Sun", sun); scene.collection.objects.link(so); so.rotation_euler = (math.radians(58), 0, math.radians(215))
+so = bpy.data.objects.new("Sun", sun); scene.collection.objects.link(so); so.rotation_euler = (math.radians(58), 0, math.radians(-35))      # 和天空的太陽同方向（西南，下午）
 scene.view_settings.view_transform = "AgX"
 try: scene.view_settings.look = "AgX - Punchy"
 except Exception: pass
@@ -432,7 +471,7 @@ shots = {
     "terraces": cam_at(P["terraces"], 200, 56, 20, 32),
     "east": cam_at(P["marineTerrace"], -50, 62, 17, 30, 7),
     "lagoon": cam_at(P["lagoon"], 215, 46, 18, 30),
-    "mouthN": ((-6, 186, 17), (-20, 154, 0), 30), "reef": ((36, 14, 27), (76, -32, 0), 30), "mouth": cam_at(P["lagoon"], 250, 26, 9, 30),
+    "waves": ((100, 62, 8.5), (70, 92, .5), 30), "surf": ((112, 4, 12), (82, 36, 0), 30), "mouthN": ((-6, 186, 17), (-20, 154, 0), 30), "reef": ((36, 14, 27), (76, -32, 0), 30), "mouth": cam_at(P["lagoon"], 250, 26, 9, 30),
     "strait": ((30, -215, 34), (62, -60, 0), 30), "coastN": ((-60, 215, 30), (0, 110, 0), 30), "volcE": ((VC[0] + 150, VC[1] + 70, 32), (VC[0] + 40, VC[1] + 10, 0), 30), "deltaSea": ((P["delta"][0] - 85, P["delta"][1] + 10, 17), (P["delta"][0] - 20, P["delta"][1] + 4, 0), 30),
 }
 VP = VM["points"]
@@ -446,6 +485,14 @@ only = globals().get("ONLY") or (os.environ.get("ONLY", "").split(",") if os.env
 for name, (p, t, lens) in shots.items():
     if only and name not in only: continue
     look(p, t, lens); scene.render.filepath = os.path.join(OUT, f"shot_{name}.png"); scene.render.image_settings.file_format = "PNG"
+    if os.environ.get("ANIM"):                               # ANIM=秒數,每秒格數 → out/anim_名稱/0000.png…
+        sec_, fps = map(float, os.environ["ANIM"].split(",")); d_ = os.path.join(OUT, "anim_" + name); os.makedirs(d_, exist_ok=True); scene.render.use_persistent_data = True
+        for f_ in range(int(sec_ * fps)):
+            p_ = os.path.join(d_, f"{f_:04d}.png")
+            if os.path.exists(p_): continue
+            for s_, r_ in TIMES: s_.default_value = 7.3 * (r_ < 2) + r_ * f_ / fps
+            scene.render.filepath = p_; bpy.ops.render.render(write_still=True); log("frame", f_)
+        continue
     t1 = time.time(); bpy.ops.render.render(write_still=True); log("render", name, round(time.time() - t1, 1), "s")
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "island_v2.blend"))
 log("DONE", round(time.time() - T0, 1)); LOG.close()

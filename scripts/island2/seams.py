@@ -5,7 +5,7 @@
 3. 河面在出海前慢慢降到海平面，水層也跟著變薄，和海水接在一起，沒有硬邊。
 讀 out/*.f32，寫 out/s_height.f32、s_water.f32、s_thick.f32、s_keep.u8、sv_height.f32、sv_keep.u8；原始檔不動，可以重複執行。
 """
-import json, os, numpy as np
+import json, math, os, numpy as np
 from scipy import ndimage as ndi
 O = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out"); rd = lambda f, *s: np.fromfile(f"{O}/{f}", "<f4").reshape(*s).astype(np.float64)
 def ss(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
@@ -50,6 +50,20 @@ own = da <= db; ownm = edt(~own) * C <= .6; ownv = edt(own) * C <= .6           
 km = (ownm | ~inv)[:, :N] & (H2 > FLOOR - .1); kv = (smp(ownv.astype(float)) > .5) | (VX > HF); kv &= V2 > FLOOR - .1
 for f, a in (("s_height", H2), ("s_water", W2), ("s_thick", thick), ("sv_height", V2)): a.astype("<f4").tofile(f"{O}/{f}.f32")
 km.astype(np.uint8).tofile(f"{O}/s_keep.u8"); kv.astype(np.uint8).tofile(f"{O}/sv_keep.u8")
+
+# ---------- 浪：離岸距離、迎浪程度（給水面材質和網站用的同一張圖） ----------
+WIND = math.radians(48)                                                                     # 東北季風：浪從東北來（0=東、90=北）
+q = 4; L = ~sea; L4 = L[:L.shape[0] // q * q, :L.shape[1] // q * q].reshape(L.shape[0] // q, q, L.shape[1] // q, q).mean((1, 3)) > .5; cc = C * q; P = 70
+Lp = np.pad(L4, int(P / cc) + 2).astype(float); o0 = int(P / cc) + 2; expo = np.zeros(L4.shape); wsum = 0
+for da_ in np.radians(np.arange(-180, 180, 15)):                                            # 往每個方向看 70 單位，有沒有陸地擋住
+    w = .12 + .88 * max(0, math.cos(da_)) ** 1.5; vis = np.ones(L4.shape)
+    for r_ in np.arange(cc * 1.5, P, cc * 1.5):
+        di, dj = -int(round(math.sin(WIND + da_) * r_ / cc)), int(round(math.cos(WIND + da_) * r_ / cc)); vis = np.minimum(vis, 1 - Lp[o0 + di:o0 + di + L4.shape[0], o0 + dj:o0 + dj + L4.shape[1]] * (1 - .6 * r_ / P))
+    expo += w * vis; wsum += w
+expo = ndi.zoom(ndi.gaussian_filter(expo / wsum, 1.2), q, order=1); ex = np.ones(Z.shape); ex[:expo.shape[0], :expo.shape[1]] = expo[:Z.shape[0], :Z.shape[1]]; ex = ss(.30, .85, ex)
+offs = ndi.gaussian_filter(edt(~(land & ~np.pad(wet, ((0, 0), (0, nx_ - N))))) * C, 1.2); wave = np.stack([np.clip(offs / 24, 0, 1), ex, np.clip(-S / 16, 0, 1)], 2).astype("<f4"); wave.tofile(f"{O}/wave.f32")
+json.dump({"w": nx_, "h": N, "x0": -HF, "y1": HF, "cell": C, "wind": WIND}, open(f"{O}/wave.json", "w")); gyw, gxw = np.gradient(ndi.gaussian_filter(np.where(wet, W2, 0), 2) / np.maximum(ndi.gaussian_filter(wet.astype(float), 2), .05), C)
+(ss(.16, .5, ndi.gaussian_filter(np.hypot(gxw, gyw), 2) * wet) * ss(30, 40, geo)).astype("<f4").tofile(f"{O}/s_rapid.f32")
 
 # ---------- 自我檢查：不合格就停 ----------
 bad = []
