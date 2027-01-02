@@ -16,7 +16,7 @@ meta = json.load(open(os.path.join(BASE, "water.json"), encoding="utf8"))
 N = meta["n"]; HALF = meta["half"]; CELL = 2 * HALF / (N - 1)
 H = np.fromfile(os.path.join(BASE, "height.f32"), dtype="<f4").reshape(N, N)
 WAT = np.fromfile(os.path.join(BASE, "water.f32"), dtype="<f4").reshape(N, N)
-FARM, CITY, BARE = np.fromfile(os.path.join(BASE, "masks.f32"), dtype="<f4").reshape(3, N, N)
+FARM, CITY, BARE, MARSH = np.fromfile(os.path.join(BASE, "masks.f32"), dtype="<f4").reshape(4, N, N)
 log("height", N, float(H.min()), float(H.max()))
 
 scene = bpy.context.scene
@@ -94,7 +94,25 @@ def grid_mesh(name, Z, step=1, x0=-HALF, y0=HALF, cell=CELL, keep=None):
 
 # ---------- 地形 ----------
 terrain, tv = grid_mesh("Terrain", H)
-for n_, a_ in (("farm", FARM), ("city", CITY)):
+VM = json.load(open(os.path.join(BASE, "v_meta.json"), encoding="utf8")); VN = VM["n"]; VHALF = VM["half"]; VC = VM["center"]; VCELL = 2 * VHALF / (VN - 1); SECTION = os.environ.get("SECTION") == "1"
+rdv = lambda f, *s: np.fromfile(os.path.join(BASE, f), dtype="<f4").reshape(*s)
+VH, VW, VMASK = rdv("v_height.f32", VN, VN), rdv("v_water.f32", VN, VN), rdv("v_masks.f32", 6, VN, VN)
+if SECTION:                                                  # 剖面模式：沿切面重新取樣，只留切面後方
+    sec = VM["section"]; sd0 = np.array(sec["dir"]); sn0 = np.array([-sd0[1], sd0[0]]); sm0 = np.array(sec["mid"]); BN = 900; DEPTH = 66.0 * VM["k"]
+    def resamp(a):
+        ss_, tt_ = np.meshgrid(np.linspace(sec["s"][0], sec["s"][1], BN), np.linspace(DEPTH, 0, BN)); px_ = sm0[0] + sd0[0] * ss_ + sn0[0] * tt_ - VC[0]; py_ = sm0[1] + sd0[1] * ss_ + sn0[1] * tt_ - VC[1]
+        fx = np.clip((px_ + VHALF) / VCELL, 0, VN - 2); fy = np.clip((VHALF - py_) / VCELL, 0, VN - 2); i = fx.astype(int); j = fy.astype(int); u = fx - i; v = fy - j
+        return a[j, i] * (1 - u) * (1 - v) + a[j, i + 1] * u * (1 - v) + a[j + 1, i] * (1 - u) * v + a[j + 1, i + 1] * u * v
+def tile(name, Z_, attrs):
+    o, v_ = grid_mesh(name, Z_, x0=VC[0] - VHALF, y0=VC[1] + VHALF, cell=VCELL)
+    if SECTION:
+        ss_, tt_ = np.meshgrid(np.linspace(sec["s"][0], sec["s"][1], BN), np.linspace(DEPTH, 0, BN)); v_ = np.stack([ss_, tt_, Z_], 2).reshape(-1, 3).astype(np.float32); o.data.vertices.foreach_set("co", v_.ravel()); o.data.update()
+    for k_, a_ in attrs: at_ = o.data.attributes.new(k_, "FLOAT", "POINT"); at_.data.foreach_set("value", a_.ravel().astype(np.float32))
+    return o
+rs_ = resamp if SECTION else (lambda a: a); VN_ = VN
+if SECTION: N0_, = (N,)
+volc = tile("Volcano", rs_(VH), [(k_, rs_(VMASK[i_])) for i_, k_ in enumerate(("farm", "city", "bare", "lava", "ash", "geo"))])
+for n_, a_ in (("farm", FARM), ("city", CITY), ("marsh", MARSH)):
     at_ = terrain.data.attributes.new(n_, "FLOAT", "POINT"); at_.data.foreach_set("value", a_.ravel().astype(np.float32))
 log("terrain verts", len(tv), round(time.time() - T0, 1))
 mat = bpy.data.materials.new("Terrain"); g = NT(mat)
@@ -136,16 +154,21 @@ field = g.mix(edge, C(.10, .12, .05), sock(ramp.outputs, "Color")); field = g.mi
 col = g.mix(g.mr(attr("farm"), .35, .6), col, field); col = g.mix(g.mr(attr("city"), .1, .4), col, g.mix(nmid, C(.13, .13, .12), C(.20, .19, .17)))
 # 沙灘與河岸濕沙、海底
 sand = g.mix(nfine, C(0.40, 0.34, 0.22), C(0.50, 0.44, 0.30))
-beach = g.math("MULTIPLY", g.mr(z, 1.3, 0.5), g.mr(slope, 0.25, 0.1))
+mg_ = g.math("MULTIPLY", attr("marsh"), g.mr(g.math("ADD", z, g.math("MULTIPLY", nmid, .25)), .30, .42))
+beach = g.math("MULTIPLY", g.math("MULTIPLY", g.mr(z, 1.3, 0.5), g.mr(slope, 0.25, 0.1)), g.math("SUBTRACT", 1.0, mg_))
+mcol = g.mix(g.mr(g.noise(pos, .22, 5), .42, .6), C(.20, .17, .045), C(.075, .115, .03)); mcol = g.mix(g.mr(nfine, .3, .7), g.mix(.6, mcol, C(.55, .55, .55), "MULTIPLY"), mcol); col = g.mix(mg_, col, mcol)
 col = g.mix(beach, col, sand)
 seabed = g.mix(g.mr(z, -0.3, -6.0), C(0.16, 0.15, 0.09), C(0.015, 0.04, 0.05))
 col = g.mix(g.mr(z, 0.05, -0.3), col, seabed)
+# 火山地表：黑色熔岩、紅褐火山灰、地熱區的硫磺
+lv = attr("lava"); ln = g.noise(pos, 2.2, 8, .7); col = g.mix(g.math("MULTIPLY", attr("ash"), g.mr(z, 6, 9)), col, g.mix(g.mr(ln, .35, .65), C(.055, .035, .028), C(.15, .085, .055)))
+col = g.mix(g.mr(attr("geo"), .15, .45), col, g.mix(g.mr(ln, .4, .6), C(.42, .38, .28), C(.50, .40, .07))); col = g.mix(g.math("MULTIPLY", g.mr(lv, .3, .7), g.mr(z, -.5, .1)), col, g.mix(g.mr(ln, .35, .7), C(.010, .010, .011), C(.026, .024, .024)))
 bump = g.add("ShaderNodeBump"); sock(bump.inputs, "Strength").default_value = 0.6; sock(bump.inputs, "Distance").default_value = 0.08
 g.set(sock(bump.inputs, "Height"), g.math("ADD", g.math("MULTIPLY", nfine, 0.4), g.math("MULTIPLY", rmask, cr)))
 b = g.bsdf(); g.link(col, sock(b.inputs, "Base Color")); g.link(sock(bump.outputs, "Normal"), sock(b.inputs, "Normal"))
 sock(b.inputs, "Roughness").default_value = 0.9
 g.output(sock(b.outputs, "BSDF"))
-terrain.data.materials.append(mat)
+terrain.data.materials.append(mat); volc.data.materials.append(mat)
 
 # ---------- 水面：直接用 gen.py 算好的水面高度 ----------
 def water_mat(name, tint, dens, rough=.03, bump=.08, scale=1.2):
@@ -158,10 +181,26 @@ def water_mat(name, tint, dens, rough=.03, bump=.08, scale=1.2):
     w.output(sock(bb.outputs, "BSDF"), sock(vol.outputs, "Volume")); return m
 bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, -11)); sea = bpy.context.active_object; sea.name = "Sea"; sea.scale = (6000, 6000, 22)
 sea.data.materials.append(water_mat("Sea", (.03, .42, .55), .5, .05, .12, .5))
+if SECTION:
+    sea.scale = (sec["s"][1] - sec["s"][0] - .02, DEPTH - .02, 17.4 * VM["k"]); sea.location = (0, DEPTH / 2, -8.7 * VM["k"])
+if not SECTION:
+    me = bpy.data.meshes.new("SeaFloor"); me.from_pydata([(-3000, -3000, -16.75), (3000, -3000, -16.75), (3000, 3000, -16.75), (-3000, 3000, -16.75)], [], [(0, 1, 2, 3)]); o_ = bpy.data.objects.new("SeaFloor", me); scene.collection.objects.link(o_); me.materials.append(mat)
 DAM = meta["dam"]; FRESH = water_mat("Fresh", (.12, .42, .38), .9, .03, .05, 2.5); RESM = water_mat("ReservoirWater", (.06, .40, .40), .45, .02, .03, 1.5)
 isres = np.abs(WAT - DAM["level"]) < 1e-3
 for nm, k, m in (("Rivers", (WAT > -50) & (WAT > H - 1.2) & ~isres, FRESH), ("Reservoir", isres & (WAT > H - 1.5), RESM)):
     o, _ = grid_mesh(nm, np.where(k, WAT, 0), keep=k); o.data.materials.append(m); sd = o.modifiers.new("t", "SOLIDIFY"); sd.thickness = 1.5 if nm == "Rivers" else 7; sd.offset = -1
+k = VW > 0; kk = k | np.roll(k, 2, 0) | np.roll(k, -2, 0) | np.roll(k, 2, 1) | np.roll(k, -2, 1)
+if SECTION:
+    ss_, tt_ = np.meshgrid(np.linspace(-9, 9, 120) * VM['k'], np.linspace(.02, 9, 60)[::-1] * VM['k']); hh_ = np.full(ss_.shape, VM["lake"]); V_ = np.stack([ss_ + sec["so"], tt_, hh_], 2).reshape(-1, 3); m_ = (ss_ ** 2 + tt_ ** 2 < 82 * VM['k'] ** 2)
+    F_ = [(r * 120 + c, r * 120 + 120 + c, r * 120 + 121 + c, r * 120 + c + 1) for r in range(59) for c in range(119) if m_[r, c]]; me = bpy.data.meshes.new("Crater"); me.from_pydata([tuple(map(float, v)) for v in V_], [], F_); lk_ = bpy.data.objects.new("CraterLake", me); scene.collection.objects.link(lk_)
+else: lk_, _ = grid_mesh("CraterLake", np.where(kk, VM["lake"], 0), x0=VC[0] - VHALF, y0=VC[1] + VHALF, cell=VCELL, keep=kk)
+lk_.data.materials.append(RESM); sd = lk_.modifiers.new("t", "SOLIDIFY"); sd.thickness = 3; sd.offset = -1
+if SECTION:                                                  # 切面：把 gen_volcano.py 算好的內部構造貼上去
+    tp = np.array(sec["top"]); n_ = len(tp); sx_ = np.linspace(sec["s"][0], sec["s"][1], n_); zb, zt = sec["z"]; V_ = [(a, 0, t) for a, t in zip(sx_, tp)] + [(a, 0, zb) for a in sx_]; F_ = [(i, i + n_, i + n_ + 1, i + 1) for i in range(n_ - 1)]
+    me = bpy.data.meshes.new("Section"); me.from_pydata([tuple(map(float, v)) for v in V_], [], F_); uv_ = me.uv_layers.new(name="UVMap")
+    for lp in me.loops: v = V_[lp.vertex_index]; uv_.data[lp.index].uv = ((v[0] - sx_[0]) / (sx_[-1] - sx_[0]), (v[2] - zb) / (zt - zb))
+    so_ = bpy.data.objects.new("Section", me); scene.collection.objects.link(so_); m = bpy.data.materials.new("SectionMat"); g_ = NT(m); im_ = g_.add("ShaderNodeTexImage"); im_.image = bpy.data.images.load(os.path.join(BASE, "section.png")); bb = g_.bsdf(); g_.link(im_.outputs[0], sock(bb.inputs, "Base Color")); sock(bb.inputs, "Roughness").default_value = .95
+    g_.link(im_.outputs[0], sock(bb.inputs, "Emission Color")); sc_ = g_.add("ShaderNodeSeparateColor"); g_.link(im_.outputs[0], sc_.inputs[0]); g_.link(g_.mr(g_.math("SUBTRACT", sc_.outputs[0], sc_.outputs[2]), .45, .75, .05, .75), sock(bb.inputs, "Emission Strength")); g_.output(sock(bb.outputs, "BSDF")); me.materials.append(m)
 def sampleH(x, y):
     fx = np.clip((np.asarray(x) + HALF) / CELL, 0, N - 2); fy = np.clip((HALF - np.asarray(y)) / CELL, 0, N - 2); i = fx.astype(int); j = fy.astype(int); u = fx - i; v = fy - j
     return H[j, i] * (1 - u) * (1 - v) + H[j, i + 1] * u * (1 - v) + H[j + 1, i] * (1 - u) * v + H[j + 1, i + 1] * u * v
@@ -253,17 +292,32 @@ def scatter(name, pts, scale, rot, coll):
     L([x for x in ri.outputs if x.type == "INT" and x.enabled][0], sk(ip.inputs, "Instance Index")); L(attr("rz"), cx.inputs[2]); L(cx.outputs[0], sk(ip.inputs, "Rotation")); L(attr("sc"), sk(ip.inputs, "Scale")); L(ip.outputs[0], b.inputs[0])
     o.modifiers.new("gn", "NODES").node_group = t; return o
 for c in (TB, TC_): bpy.context.view_layer.layer_collection.children[c.name].exclude = True
-gy, gx = np.gradient(H, CELL); G = np.degrees(np.arctan(np.hypot(gx, gy)))
+def slope_of(a, c): gy, gx = np.gradient(a, c); return np.degrees(np.arctan(np.hypot(gx, gy)))
+G = slope_of(H, CELL); VG = slope_of(VH, VCELL)
 def idx(x, y): return np.clip(((HALF - y) / CELL).round().astype(int), 0, N - 1), np.clip(((x + HALF) / CELL).round().astype(int), 0, N - 1)
-def cand(step):
-    g = np.arange(-HALF, HALF, step); x, y = np.meshgrid(g, g); x = x.ravel() + rng.uniform(-.5, .5, x.size) * step; y = y.ravel() + rng.uniform(-.5, .5, y.size) * step; return x, y
+def vidx(x, y): return np.clip(((VC[1] + VHALF - y) / VCELL).round().astype(int), 0, VN - 1), np.clip(((x - VC[0] + VHALF) / VCELL).round().astype(int), 0, VN - 1)
+def cand(step, half=HALF, c=(0, 0)):
+    g = np.arange(-half, half, step); x, y = np.meshgrid(g, g); x = x.ravel() + rng.uniform(-.5, .5, x.size) * step; y = y.ravel() + rng.uniform(-.5, .5, y.size) * step; return x + c[0], y + c[1]
 clump = lambda x, y: .5 + .25 * (np.sin(x * .21 + 1.3 * np.sin(y * .13)) + np.sin(y * .27 + 1.7 * np.sin(x * .11)))
-x, y = cand(TREE); j, i = idx(x, y); h = H[j, i]; sl = G[j, i]
-p = BARE[j, i] * np.clip((58 - sl) / 16, 0, 1) * np.where(FARM[j, i] > .3, .012, np.where(CITY[j, i] > .1, .05, .42 + .75 * clump(x, y))) * np.clip((31 - h) / 5, .06, 1)
-q_ = (x - D0[0]) * fl[0] + (y - D0[1]) * fl[1]; r_ = (x - D0[0]) * sd_[0] + (y - D0[1]) * sd_[1]
-p = np.where((q_ > -1.2) & (q_ < 6) & (r_ > -LB - .6) & (r_ < LA + .6), 0, p); k = rng.random(x.size) < p; x, y, h = x[k], y[k], h[k]; s_ = rng.uniform(.5, .98, x.size) * np.clip(1.15 - h / 70, .6, 1.2); con = rng.random(x.size) < np.clip((h - 9) / 12, .04, .93)
-for nm, m, c in (("TreesB", ~con, TB), ("TreesC", con, TC_)): scatter(nm, np.stack([x[m], y[m], h[m] - .04], 1), s_[m], rng.uniform(0, 6.28, m.sum()), c)
-log("trees", x.size)
+def local(pts):                                              # 剖面模式：世界座標 → (沿切面, 切面後方)
+    if not SECTION: return pts, np.ones(len(pts), bool)
+    d = pts[:, :2] - sm0; q = pts.copy(); q[:, 0] = d @ sd0; q[:, 1] = d @ sn0; return q, (q[:, 1] > .5) & (q[:, 1] < DEPTH) & (np.abs(q[:, 0]) < sec["s"][1])
+def put(name, pts, sc, rz, coll):
+    pts, k = local(np.asarray(pts, float)); rz = np.asarray(rz) - (math.atan2(sd0[1], sd0[0]) if SECTION else 0)
+    if k.any(): scatter(name, pts[k], np.asarray(sc)[k], rz[k], coll)
+def forest(tag, x, y, ix, H_, G_, bare, farm, city, line, extra=None):
+    j, i = ix(x, y); h = H_[j, i]; p = bare[j, i] * np.clip((58 - G_[j, i]) / 16, 0, 1) * np.where(farm[j, i] > .3, .012, np.where(city[j, i] > .1, .05, .42 + .75 * clump(x, y))) * np.clip((line - h) / 5, .06, 1)
+    if extra is not None: p = extra(x, y, p, j, i)
+    k = rng.random(x.size) < p; x, y, h = x[k], y[k], h[k]; s_ = rng.uniform(.5, .98, x.size) * np.clip(1.15 - h / 70, .6, 1.2); con = rng.random(x.size) < np.clip((h - 9) / 12, .04, .93)
+    for nm, m, c in (("TreesB", ~con, TB), ("TreesC", con, TC_)): put(nm + tag, np.stack([x[m], y[m], h[m] - .04], 1), s_[m], rng.uniform(0, 6.28, m.sum()), c)
+    return x.size
+def near_dam(x, y, p, j, i):
+    q_ = (x - D0[0]) * fl[0] + (y - D0[1]) * fl[1]; r_ = (x - D0[0]) * sd_[0] + (y - D0[1]) * sd_[1]; p = np.where((q_ > -1.2) & (q_ < 6) & (r_ > -LB - .6) & (r_ < LA + .6), 0, p)
+    return np.where(MARSH[j, i] > .4, (.10 + .9 * (clump(x * 2.2, y * 2.2) > .62)) * (H[j, i] > .32) * .8, p)                                 # 三角洲：紅樹林一叢一叢
+nt_ = 0
+if not SECTION: nt_ = forest("", *cand(TREE), idx, H, G, BARE, FARM, CITY, 31, near_dam)
+nt_ += forest("V", *cand(TREE, VHALF, VC), vidx, VH, VG, VMASK[2], VMASK[0], VMASK[1], 26, lambda x, y, p, j, i: p * np.where(VMASK[4][j, i] > .05, .35, 1))
+log("trees", nt_)
 
 # ---------- 聚落：三角屋頂民宅、公寓、高樓、廠房 ----------
 def win_mat(name, wall, sx, sz):
@@ -287,16 +341,17 @@ for k in range(4):
     V, F, I = join(ps); mesh_obj(f"tower{k}", V, F, [wT, flat], I, CT)
 for c in (CH, CA, CT): bpy.context.view_layer.layer_collection.children[c.name].exclude = True
 B = {"h": [], "a": [], "t": []}
-def town(c, ang, R, dense):                                  # 沿街廓排房子，街道留空；越靠市中心越高
+def town(c, ang, R, dense, ix=idx, H=H, G=G, CITY=CITY):                                  # 沿街廓排房子，街道留空；越靠市中心越高
     ca, sa = math.cos(ang), math.sin(ang); st = .82
     for a in np.arange(-R, R, st):
         for b_ in np.arange(-R, R, st):
             ia, ib = round(a / st), round(b_ / st)
             if ia % 4 == 0 or ib % 5 == 0: continue
-            a2, b2 = a + rng.uniform(-.06, .06) + .8 * math.sin(b_ * .12), b_ + rng.uniform(-.06, .06); X_, Y_ = c[0] + a2 * ca - b2 * sa, c[1] + a2 * sa + b2 * ca; j, i = idx(np.array([X_]), np.array([Y_])); d = CITY[j[0], i[0]]; r = math.hypot(a, b_) / R
+            a2, b2 = a + rng.uniform(-.06, .06) + .8 * math.sin(b_ * .12), b_ + rng.uniform(-.06, .06); X_, Y_ = c[0] + a2 * ca - b2 * sa, c[1] + a2 * sa + b2 * ca; j, i = ix(np.array([X_]), np.array([Y_])); d = CITY[j[0], i[0]]; r = math.hypot(a, b_) / R
             if d < .1 or G[j[0], i[0]] > 14 or rng.random() > dense * (1.25 - r * .5): continue
             q = rng.random(); k = "t" if q < .55 * max(0, .42 - r) / .42 else "a" if q < .9 - r * .95 else "h"; B[k].append((X_, Y_, float(H[j[0], i[0]]), rng.uniform(.88, 1.12), ang + (math.pi / 2) * int(rng.integers(0, 2))))
 P = meta["points"]; town(P["basin"], .5, 25, 1.0); town(P["port"], -.6, 21, .97)
+town(VM["points"]["town"], .9, 14, .85, vidx, VH, VG, VMASK[1])
 for _ in range(46):                                          # 平原上的散村與小鎮
     for _t in range(60):
         vx, vy = rng.uniform(-HALF, HALF, 2); j, i = idx(np.array([vx]), np.array([vy]))
@@ -306,8 +361,13 @@ for _ in range(46):                                          # 平原上的散�
     for _h in range(n_):
         X_, Y_ = vx + rng.normal() * n_ * .055, vy + rng.normal() * n_ * .055; j, i = idx(np.array([X_]), np.array([Y_]))
         if FARM[j[0], i[0]] > .4: B["h"].append((X_, Y_, float(H[j[0], i[0]]), rng.uniform(.8, 1.05), rng.choice([.3, 1.87]) + rng.normal() * .12))
+for _ in range(30):
+    vx, vy = VC[0] + rng.uniform(-100, 100), VC[1] + rng.uniform(-100, 100); n_ = int(rng.integers(6, 16))
+    for _h in range(n_):
+        X_, Y_ = vx + rng.normal() * 1.1, vy + rng.normal() * 1.1; j, i = vidx(np.array([X_]), np.array([Y_]))
+        if VMASK[0][j[0], i[0]] > .4: B["h"].append((X_, Y_, float(VH[j[0], i[0]]), rng.uniform(.8, 1.05), rng.uniform(0, 3)))
 for k, c in (("h", CH), ("a", CA), ("t", CT)):
-    q = np.array(B[k]); scatter("B_" + k, q[:, :3], q[:, 3], q[:, 4], c)
+    q = np.array(B[k]); put("B_" + k, q[:, :3], q[:, 3], q[:, 4], c)
 log("buildings", {k: len(v) for k, v in B.items()}, round(time.time() - T0, 1))
 
 # ---------- 光線與相機 ----------
@@ -354,8 +414,14 @@ shots = {
     "terraces": cam_at(P["terraces"], 200, 56, 20, 32),
     "east": cam_at(P["marineTerrace"], -50, 62, 17, 30, 7),
     "lagoon": cam_at(P["lagoon"], 215, 46, 18, 30),
-    "islet": cam_at(P["islet"], 250, 62, 20, 36, -6),
 }
+VP = VM["points"]
+shots.update({"overview": ((-150, -330, 165), (78, -28, 0), 33), "delta": ((P["delta"][0] - 62, P["delta"][1] - 58, 44), (P["delta"][0] - 24, P["delta"][1] + 8, 0), 31), "volcano": ((VC[0] - 78, VC[1] - 158, 62), (VC[0] + 2, VC[1] + 4, 6), 33),
+    "lava": ((VP["lava"][0] + 46, VP["lava"][1] - 44, 21), (VP["cones"][1][0] - 2, VP["cones"][1][1] + 10, 9), 29), "caldera": ((VP["old"][0] - 46, VP["old"][1] + 44, 58), (VP["old"][0] + 3, VP["old"][1] - 2, 11), 31)})
+if SECTION:
+    shots = {"section": (tuple(c_ * VM["k"] for c_ in (6, -150, 34)), tuple(c_ * VM["k"] for c_ in (0, 12, -5)), 32)}
+    for o_ in bpy.data.objects:
+        if o_.name in ("Terrain", "Rivers", "Reservoir") or o_.name.startswith(("Dam", "Spill", "Pier", "Gate", "Parapet")): o_.hide_render = True
 only = globals().get("ONLY") or (os.environ.get("ONLY", "").split(",") if os.environ.get("ONLY") else None)
 for name, (p, t, lens) in shots.items():
     if only and name not in only: continue

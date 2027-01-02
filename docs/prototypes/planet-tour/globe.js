@@ -145,6 +145,27 @@ export function createGlobe({ container, pinLayer, lite = false, reduceMotion = 
   if (bloom) comp.addPass(bloom);
   comp.addPass(new OutputPass());
 
+  /* ---------- 實驗圖層：雨帶（ITCZ）、副熱帶高壓、地面風 ---------- */
+  const LU = { uDl: { value: 0 }, uDn: { value: 0 }, uSp: { value: 1 }, uT: { value: 0 }, uA: { value: 0 } };
+  const labMesh = new THREE.Mesh(new THREE.SphereGeometry(1.019, 200, 100), new THREE.ShaderMaterial({
+    uniforms: LU, transparent: true, depthWrite: false,
+    vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `uniform float uDl,uDn,uSp,uT,uA;varying vec2 vUv;${NOISE}
+    float bump(float x,float a,float b){return smoothstep(a-14.,a+8.,x)*smoothstep(b+14.,b-8.,x);}
+    float amp(float lo){return .3+.4*max(max(bump(lo,66.,128.),bump(lo,-8.,56.)*.85),bump(lo,-104.,-58.)*.72);}
+    vec2 wind(float la,float ph){ // 地面風：往雨帶吹；副高以外轉成往極區吹，再加上自轉造成的偏向
+      float mv;if(abs(uSp)<.5)mv=la>ph?-1.:1.;else{float s=.3*uDl;if(la>ph)mv=la<30.+s?-1.:(la<60.+s?1.:-1.);else mv=la>-30.+s?1.:(la>-60.+s?-1.:1.);}
+      return normalize(vec2(uSp*mv*clamp(la/9.,-1.,1.)*1.15,mv));}
+    void main(){float lo=vUv.x*360.-180.,la=vUv.y*180.-90.,ph=uDl*amp(lo);vec4 o=vec4(0.);
+      float hi=.3*uDl,sub=abs(uSp)<.5?0.:exp(-pow((la-30.-hi)/5.,2.))+exp(-pow((la+30.-hi)/5.,2.));o=vec4(vec3(1.,.72,.36),sub*.26);
+      float n=fbm(vec2(lo*.16-uT*.12,la*.3)),b=exp(-pow((la-ph)/(3.4+2.*n),2.));o=mix(o,vec4(vec3(.93,.97,1.),1.),clamp(b*(.35+1.15*n),0.,.93));
+      float sl=smoothstep(.55,.25,abs(la-uDn))*step(.5,fract(lo/5.));o=mix(o,vec4(1.,.86,.3,1.),sl*.95);
+      float rw=9.,row=floor(la/rw)+.5,c=row*rw,cs=cos(radians(c)),nx=max(6.,floor(360.*cs/15.)),sx=360./nx,ox=mod(row-.5,2.)*.5,ix=floor(lo/sx+ox)+.5-ox,cx=ix*sx;
+      vec2 d=wind(c,uDl*amp(cx)),p=vec2((lo-cx)*cs,la-c);float f=fract(uT*.28+hash(vec2(row,ix)));p-=d*(f-.5)*5.;float al=dot(p,d),ac=abs(dot(p,vec2(-d.y,d.x)));
+      float ar=max(step(-3.,al)*step(al,1.6)*smoothstep(.55,.25,ac),step(1.3,al)*smoothstep(.0,.3,(3.6-al)*.62-ac));
+      o=mix(o,vec4(1.),ar*sin(3.1416*f)*.9*step(abs(c),80.));gl_FragColor=vec4(o.rgb,o.a*uA);}` }));
+  labMesh.visible = false; labMesh.renderOrder = 3; S.add(labMesh); let labT = 0;
+
   /* ---------- 鏡頭：取景偏移、飛行、太陽 ---------- */
   const frame = { x: -0.4, y: 0, tx: -0.4, ty: 0 };
   let nightT = 0, nightTarget = 0, kopT = 0, kopTarget = 0;
@@ -288,6 +309,7 @@ export function createGlobe({ container, pinLayer, lite = false, reduceMotion = 
     if (!reduceMotion) U.uCloudU.value = (U.uCloudU.value + dt * 0.0016) % 1;
     ctl.rotateSpeed = THREE.MathUtils.clamp((C.position.length() - 1) * 0.35, 0.08, 0.8);
     for (const a of arrows) { a.v += (a.t - a.v) * (1 - Math.exp(-dt * 5)); a.g.visible = a.v > 0.01; a.u.uA.value = a.v; a.head.material.opacity = a.v; if (!reduceMotion) a.u.uT.value = now / 1000; }
+    LU.uA.value += (labT - LU.uA.value) * (1 - Math.exp(-dt * 5)); labMesh.visible = LU.uA.value > 0.01; if (!reduceMotion) LU.uT.value = now / 1000; clouds.visible = LU.uA.value < 0.5;
     applyFrame();
     updateSun();
     stars.position.copy(C.position);
@@ -333,6 +355,10 @@ export function createGlobe({ container, pinLayer, lite = false, reduceMotion = 
     freeLook() { scrub = null; ctl.enabled = true; ctl.update(); },
     jump() { if (scrub) { cam.dir.copy(scrub.dir); cam.dist = scrub.dist; } },
     peek(dx, dy, on) { peek.on = on; const k = (C.position.length() - 1) * 0.16; peek.x = THREE.MathUtils.clamp(peek.x + dx * k, -60, 60); peek.y = THREE.MathUtils.clamp(peek.y + dy * k, -40, 40); },
+    /** 實驗圖層：{ lag: 延遲後的直射緯度, sun: 目前直射緯度, spin: 1｜0｜-1 }；傳 null 關閉 */
+    setLab(v) { if (!v) { labT = 0; return; } labT = 1; LU.uDl.value = v.lag; LU.uDn.value = v.sun; LU.uSp.value = v.spin; },
+    movePin(id, at) { const p = pins.find((q) => q.id === id); if (p) p.w = dirOf(at[0], at[1]).multiplyScalar(1.02); },
+    lookFrom(lon, lat, dist) { scrub = { dir: dirOf(lon, lat), dist }; ctl.enabled = false; },
     setArrows, showArrows(ids) { for (const a of arrows) a.t = ids.includes(a.id) ? 1 : 0; },
     showPins(ids) { for (const p of pins) p.hidden = ids ? !ids.includes(p.id) : p.kind === 'note'; },
     setPins,

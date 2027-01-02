@@ -24,4 +24,5 @@ int main(int c,char**v){int N=atoi(v[6]);float cell=atof(v[7]);int T=atoi(v[8]);
   for(int k=0;k<m;k++){int i=ord[k],r=rec[i];float f=K[i]*powf(A[i],.45f)/rl[i];float nz=(z[i]+U[i]+f*z[r])/(1+f);float cap=z[r]+Sc*(.82f+.36f*(float)((i*2654435761u>>20)&1023)/1023.f)*rl[i];if(nz>cap)nz=cap;z[i]=nz;}
   for(int r=0;r<2;r++){memcpy(t,z,4*n);for(int y=1;y<N-1;y++)for(int x=1;x<N-1;x++){int i=y*N+x;if(!F[i])z[i]=t[i]+D*(t[i-1]+t[i+1]+t[i-N]+t[i+N]-4*t[i]);}}
  }
+ if(c>11){FILE*q=fopen(v[11],"wb");fwrite(A,4,n,q);fclose(q);}
  FILE*o=fopen(v[5],"wb");fwrite(z,4,n,o);fclose(o);return 0;}

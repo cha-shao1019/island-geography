@@ -1,31 +1,31 @@
 <!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8"><title>蓋婭星球滑動導覽示意</title>
-<meta name="claude:search" content="蓋婭・地理星球的滑動導覽互動示意稿。往下捲動時，鏡頭沿著 3D 星球飛過十三個區域，分成五個問題，搭配季風、板塊、洋流箭頭與雨溫圖，最後進入夜晚燈光與家鄉島。深色太空背景、琥珀色重點。">
+<meta name="claude:search" content="蓋婭・地理星球的滑動導覽互動示意稿。往下捲動時，鏡頭沿著 3D 星球飛過十三個區域，分成五個問題，搭配季風、板塊、洋流箭頭與雨溫圖，另有一個可動手的雨帶（ITCZ）實驗，能調月份、地軸傾角與自轉方向，附預測、解釋與自編題組。深色太空背景、地圖式標註。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@900&display=swap">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/examples/jsm/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <style>
-:root{color-scheme:dark;--bg:#04060b;--ink:#f4f1ea;--mute:#b9b8b6;--acc:#f2a541;--line:rgba(255,255,255,.16)}
+:root{color-scheme:dark;--bg:#04060b;--ink:#f4f1ea;--mute:#b9b8b6;--acc:#e4583a;--line:rgba(255,255,255,.16)}
 *{box-sizing:border-box;min-width:0}html{background:var(--bg)}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.8 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
 h1,h2{font-family:"Noto Serif TC",serif;font-weight:900;line-height:1.22;margin:0;word-break:keep-all;overflow-wrap:anywhere;text-shadow:0 2px 24px rgba(0,0,0,.6)}
-button,a.btn{font:inherit;font-size:15px;color:var(--ink);background:rgba(4,6,11,.45);border:1px solid rgba(255,255,255,.28);border-radius:99px;min-height:44px;padding:9px 20px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
-button:hover{border-color:var(--ink)}.pri{background:var(--acc)!important;color:#1a1206!important;border-color:transparent!important;font-weight:700}
+button,a.btn{font:inherit;font-size:15px;color:var(--ink);background:none;border:1px solid rgba(255,255,255,.45);border-radius:3px;min-height:44px;padding:9px 18px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+button:hover{border-color:var(--ink)}.pri{background:var(--ink)!important;color:#11151c!important;border-color:var(--ink)!important;font-weight:700}
 :focus-visible{outline:2px solid var(--acc);outline-offset:3px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 #stage,#pins,#shade{position:fixed;inset:0;height:100lvh}#stage canvas{display:block;touch-action:pan-y!important;cursor:grab}
 #pins{pointer-events:none;overflow:hidden;z-index:2}
 #shade{pointer-events:none;z-index:1;background:linear-gradient(90deg,rgba(4,6,11,.94),rgba(4,6,11,.66) 36%,transparent 58%);transition:opacity .6s}
 .gpin{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;background:none;border:0;padding:0;min-height:0;opacity:0;transition:opacity .35s;pointer-events:none}
-.gpin.on{opacity:1}.gpin span{padding:4px 12px;border-radius:99px;background:rgba(8,11,18,.8);border:1px solid rgba(255,255,255,.2);font-size:14px;line-height:1.5;white-space:nowrap}
-.gpin i{width:1px;height:16px;background:rgba(255,255,255,.5)}.gpin b{width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 12px var(--acc)}
-.gpin-note span{background:none;border:0;font-weight:700;text-shadow:0 0 6px #000,0 0 14px #000}.gpin-note i,.gpin-note b{display:none}
+.gpin.on{opacity:1}.gpin span{padding:0 2px 3px;font-size:15px;font-weight:700;line-height:1.3;white-space:nowrap;text-shadow:0 0 4px #000,0 0 4px #000,0 0 12px #000}
+.gpin i{display:none}.gpin b{width:9px;height:9px;border-radius:50%;border:2px solid #fff;background:#11151c}
+.gpin-note span{font-weight:500;color:#ffe9c9}.gpin-note i,.gpin-note b{display:none}
 </style></head><body>
 <div id="stage"></div><div id="shade"></div><div id="pins"></div>
 <style>
 header{position:fixed;z-index:6;top:20px;left:28px;right:28px;display:flex;justify-content:space-between;gap:12px;pointer-events:none}header>*{pointer-events:auto}
-.brand{display:flex;gap:10px;align-items:center;font-weight:500;background:rgba(4,6,11,.5);border:1px solid var(--line);border-radius:99px;padding:5px 16px}.brand::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--acc)}
-.brand small{color:var(--mute);font-size:13px}
+.brand{display:flex;gap:12px;align-items:baseline;font:900 22px/44px "Noto Serif TC",serif;text-shadow:0 0 10px #000}
+.brand small{color:var(--mute);font:400 14px "Noto Sans TC",sans-serif}.hb{display:flex;gap:8px}.hb button{border-color:transparent;text-shadow:0 0 8px #000;padding:9px 12px}.hb button:hover{text-decoration:underline;text-underline-offset:5px}
 #rail{position:fixed;z-index:6;right:28px;top:50%;transform:translateY(-50%);display:grid;gap:2px;justify-items:end;transition:opacity .4s}
 #rail button{background:none;border:0;padding:4px 0;min-height:40px;gap:12px;color:var(--mute);font-size:14px;text-shadow:0 0 8px #000,0 0 3px #000}
 #rail button::after{content:"";width:4px;height:30px;border-radius:4px;background:linear-gradient(var(--acc) var(--p,0%),rgba(255,255,255,.25) var(--p,0%))}
@@ -33,11 +33,11 @@ header{position:fixed;z-index:6;top:20px;left:28px;right:28px;display:flex;justi
 #bar{display:none}
 #free{position:fixed;z-index:7;left:50%;bottom:28px;transform:translateX(-50%);display:none;white-space:nowrap}
 .freelook main{visibility:hidden}.freelook #shade{opacity:0}.freelook #free{display:inline-flex}.freelook #rail{opacity:.25}
-@media(max-width:760px){header{top:12px;left:12px;right:12px}.brand{font-size:15px;padding:4px 13px}.brand small{display:none}
+@media(max-width:760px){header{top:12px;left:12px;right:12px}.brand{font-size:20px}.brand small{display:none}
  #rail{display:none}#bar{display:flex;gap:4px;position:fixed;z-index:6;top:66px;left:14px;right:14px}#bar i{flex:1;height:3px;border-radius:3px;background:linear-gradient(90deg,var(--acc) var(--p,0%),rgba(255,255,255,.28) var(--p,0%))}
  #shade{background:linear-gradient(0deg,rgba(4,6,11,.97) 30%,rgba(4,6,11,.75) 46%,transparent 62%)}}
 </style>
-<header><div class="brand">蓋婭 <small>滑動導覽・互動示意稿</small></div><button id="skip">跳過導覽</button></header>
+<header><div class="brand">蓋婭 <small>滑動導覽・互動示意稿</small></div><div class="hb"><button data-lab>實驗</button><button id="skip">跳過導覽</button></div></header>
 <nav id="rail" aria-label="導覽章節"></nav><div id="bar" aria-hidden="true"></div>
 <button id="free" class="pri">回到導覽</button>
 <style>
@@ -45,18 +45,33 @@ main{position:relative;z-index:3;pointer-events:none}section{height:190vh;height
 .in{position:sticky;top:0;height:100vh;height:100svh;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:90px 0 60px clamp(24px,5.5vw,88px);width:min(560px,46vw);opacity:var(--o,0);transform:translateY(calc(var(--y,0)*1px))}
 .in>*{pointer-events:auto}.in.off>*{pointer-events:none}
 h1{font-size:clamp(38px,4.8vw,64px)}h2{font-size:clamp(30px,3.2vw,44px)}.ch h2{font-size:clamp(34px,4.2vw,56px)}
-.like{color:var(--acc);font-size:15px;margin-top:6px}p{margin:16px 0 0;color:#dddbd5;max-width:30em}.hint{font-size:14px;color:var(--mute)}
+.like{color:#e9dcc3;font-size:16px;margin-top:6px}p{margin:16px 0 0;color:#dddbd5;max-width:30em}.hint{font-size:14px;color:var(--mute)}
 .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
 .num{color:var(--acc);font-weight:700;font-size:16px;margin-bottom:8px}
 figure{margin:22px 0 0;width:min(100%,400px)}figcaption{font-size:14px;color:var(--mute);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 svg{display:block;width:100%;height:auto;margin-top:6px}svg text{font:12px "Noto Sans TC",sans-serif;fill:#b9b8b6}
 .rng{display:grid;gap:10px;margin-top:10px}.rng div{display:grid;grid-template-columns:7em 1fr;align-items:center;font-size:14px;gap:10px}.rng s{display:block;height:24px;position:relative;text-decoration:none;background:rgba(255,255,255,.09);border-radius:4px}
-.rng u{position:absolute;inset:0 auto 0 auto;text-decoration:none;border-radius:4px;background:linear-gradient(90deg,#5fa8e8,#f2a541);min-width:3px}.rng em{position:absolute;font-style:normal;top:0;line-height:24px;font-size:13px;white-space:nowrap}
+.rng u{position:absolute;inset:0 auto 0 auto;text-decoration:none;border-radius:4px;background:#d8d2c4;min-width:3px}.rng em{position:absolute;font-style:normal;top:0;line-height:24px;font-size:13px;white-space:nowrap}
 .key{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:16px;font-size:14px;color:var(--mute)}.key i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px}
 #load{position:fixed;z-index:9;left:0;right:0;bottom:24px;text-align:center;font-size:14px;color:var(--mute);pointer-events:none}
 @media(max-width:760px){body{font-size:16px}.in{width:100%;justify-content:flex-end;padding:0 20px 26px}section{height:170svh}figure{margin-top:12px}p{margin-top:10px;line-height:1.7}svg{max-height:112px}.row{margin-top:14px}.num{margin-bottom:4px}.ch .in{padding-bottom:60px}}
 </style>
-<main id="main"></main><div id="load" role="status">星球載入中…</div>
+<main id="main"></main>
+<style>
+#lab{display:none;position:fixed;z-index:8;left:0;top:64px;bottom:0;width:min(560px,46vw);padding:12px 44px 28px clamp(24px,5.5vw,88px);overflow-y:auto;overscroll-behavior:contain;background:linear-gradient(90deg,rgba(4,6,11,.96) 90%,rgba(4,6,11,0));outline:0}
+.labon #lab{display:block}.labon main,.labon #rail,.labon #bar,.labon #shade{visibility:hidden}.labon #skip{display:none}.labon header{z-index:9}
+#lab h2{font-size:clamp(27px,2.7vw,38px)}#lab h3{font-size:19px;margin:22px 0 4px;line-height:1.5}#lab p{margin-top:8px;font-size:16px}
+.ctl{display:grid;grid-template-columns:5.2em 1fr 4.6em;gap:0 12px;align-items:center;margin-top:12px;font-size:15px}.ctl output{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:44px;accent-color:var(--ink);margin:0;background:none}.ctl[disabled]{opacity:.35;pointer-events:none}.spin{display:flex;grid-column:2/4}.spin button{flex:1;justify-content:center;border-radius:0;margin-left:-1px;padding:6px 4px}.spin .on{background:var(--ink);color:#11151c;font-weight:700}
+.sts{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.sts div{font-size:13px;line-height:1.4;color:#dddbd5}.sts svg{margin:4px 0 0}.sts b{display:block;font-size:14px;color:var(--ink)}
+.opt{display:grid;gap:8px;margin-top:12px}.opt button{justify-content:flex-start;text-align:left;font-size:16px;line-height:1.5;border-radius:3px}.opt .me{border:2px solid var(--ink)}.opt .ok{background:#dfe8d2;color:#16200f;border-color:#dfe8d2}.opt .no{opacity:.55}.opt button span{margin-left:auto;padding-left:12px;font-weight:700;white-space:nowrap}
+.say{border-top:1px solid var(--line);margin-top:16px;padding-top:4px}.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:10px}.trio b{font-size:15px}
+textarea{width:100%;min-height:84px;font:inherit;font-size:16px;background:rgba(255,255,255,.07);color:var(--ink);border:1px solid rgba(255,255,255,.4);border-radius:3px;padding:10px;margin-top:10px}label.ck{display:flex;gap:10px;font-size:15px;line-height:1.6;margin-top:10px;cursor:pointer}label.ck input{width:20px;height:20px;flex:none;margin-top:3px;accent-color:var(--ink)}
+.fine{font-size:14px!important;color:var(--mute)}
+@media(max-width:760px){#lab{top:36svh;width:100%;padding:16px 18px 28px;background:rgba(7,10,16,.985)}.sts{gap:8px}}
+</style>
+<aside id="lab" aria-label="雨帶實驗"><h2>雨帶為什麼會搬家？</h2><div id="ctls"></div><div class="sts" id="sts"></div><div id="step" aria-live="polite"></div></aside>
+<div id="load" role="status">星球載入中…</div>
 <script type="module">
 import { createGlobe } from './globe.js';
 const KEY={Dfa:['溫帶大陸性','#28dce1'],Cfb:['溫帶海洋性','#5ac83c'],BWh:['熱沙漠','#e63228'],Dfc:['針葉林','#147882'],BSk:['冷草原','#f5d76e']};
@@ -76,7 +91,7 @@ const ST=[
  {id:'interior',h:'北大陸內陸',like:'東歐、俄羅斯、中亞',p:'離海太遠，沒有海水幫忙調節溫度，夏天熱得快，冬天也冷得快。',v:[46,53,2.6],k:1,r:0},
  {id:'west-coast',h:'北大陸西岸',like:'西歐、北歐、地中海沿岸',p:'西風一年到頭把海上的空氣吹上岸。冬天不太冷，夏天也不太熱。',v:[-42,49,2.5],k:1,ar:['west'],nt:['n-west'],r:1},
  {id:'dry-belt',h:'乾燥帶',like:'西亞、北非',p:'空氣在副熱帶高壓下方往下沉，雲很難長出來。一年的雨量只有 40 毫米，人跟著外來河和綠洲生活。',v:[36,26,2.5],k:1,c:[28,12,40,0]},
- {t:'ch',n:'赤道兩側',q:'雨林的隔壁，為什麼會有沙漠？',p:'往南跨過赤道，地面從深綠變成土黃。',v:[-18,-12,3.7]},
+ {t:'ch',n:'赤道兩側',q:'雨林的隔壁，為什麼會有沙漠？',p:'往南跨過赤道，地面從深綠變成土黃。',v:[-18,-12,3.7],lab:1},
  {id:'south',h:'南大陸',like:'漠南非洲',p:'從赤道往南走，雨林、莽原、沙漠一條一條排開。東邊的高原正沿著裂谷慢慢張開。',v:[28,-11,2.8],ar:['r1','r2'],nt:['n-rain','n-desert','n-rift']},
  {id:'new-south',h:'新大陸南段',like:'中南美洲',p:'西岸外有一道寒流往赤道流，冷海水上方的空氣很穩定，下不了雨，海岸就成了沙漠。同一道海流也帶來豐富的漁場。',v:[-84,-20,2.5],c:[22,15,40,0],cn:'西岸沿海的雨溫圖',ar:['cold'],nt:['n-cold']},
  {t:'ch',n:'人住哪裡',q:'有了平原和水，人就會住下來嗎？',p:'最後兩站看人怎麼使用土地，然後把燈關掉。',v:[-118,22,3.6]},
@@ -91,7 +106,7 @@ function clim([w,c,r,s],lat,cn='雨溫圖'){const X=i=>34+i*27,pk=lat>=0?6:0,M=[
  return `<figure><figcaption><span>${cn}</span><span>年雨量 ${r} 毫米・氣溫 ${c}～${w}°C</span></figcaption><svg viewBox="0 0 380 132" role="img" aria-label="各月氣溫與雨量">
  <path d="M28 112H352M28 64H352" stroke="rgba(255,255,255,.16)"/><text x="356" y="116">0</text><text x="356" y="68">150</text>
  ${M.map((m,i)=>`<rect x="${X(i)-8}" y="${P(m[1])}" width="16" height="${112-P(m[1])}" rx="2" fill="#6fb0f2"/>`).join('')}
- <path d="M${M.map((m,i)=>X(i)+' '+T(m[0])).join('L')}" fill="none" stroke="#f2a541" stroke-width="2.5"/>
+ <path d="M${M.map((m,i)=>X(i)+' '+T(m[0])).join('L')}" fill="none" stroke="#e4583a" stroke-width="2.5"/>
  ${[0,3,6,9].map(i=>`<text x="${X(i)}" y="128" text-anchor="middle">${i+1} 月</text>`).join('')}</svg></figure>`}
 function rng(n){const D=[['北大陸內陸',-13,21],['北大陸西岸',0,17]],x=v=>(v+20)/50*100;
  return `<figure><figcaption><span>最冷月到最暖月的氣溫</span></figcaption><div class="rng">${D.slice(0,n+1).map(d=>`<div><span>${d[0]}</span><s><u style="left:${x(d[1])}%;width:${x(d[2])-x(d[1])}%"></u><em style="right:${102-x(d[1])}%">${d[1]}°</em><em style="left:${x(d[2])+2}%">${d[2]}°</em></s></div>`).join('')}</div></figure>`}
@@ -99,10 +114,10 @@ let num=0,ch=0;
 document.getElementById('main').innerHTML=ST.map((s,i)=>{
  let b;
  if(s.t==='hero')b=`<h1>一顆星球，讀完整本地理。</h1><p>往下滑，從太空一路飛過 13 個區域。每一段先丟一個問題，再到現場找答案。</p><div class="row"><button class="pri" data-to="1">開始導覽</button><button data-free>直接探索星球</button></div><p class="hint">隨時可以拖曳星球往旁邊看，放手就會回到路線上。</p>`;
- else if(s.t==='ch')b=`<div class="num">第 ${++ch} 段・${s.n}</div><h2>${s.q}</h2><p>${s.p}</p>${s.key?`<div class="key">${s.key.map(k=>`<span><i style="background:${KEY[k][1]}"></i>${KEY[k][0]}</span>`).join('')}</div>`:''}`;
+ else if(s.t==='ch')b=`<h2>${s.q}</h2><p>${s.p}</p>${s.lab?'<div class="row"><button class="pri" data-lab>先做實驗：雨帶為什麼會搬家</button></div>':''}${s.key?`<div class="key">${s.key.map(k=>`<span><i style="background:${KEY[k][1]}"></i>${KEY[k][0]}</span>`).join('')}</div>`:''}`;
  else if(s.t==='night')b=`<h2>${s.h}</h2><p>${s.p}</p>`;
  else if(s.t==='end')b=`<h2>${s.h}</h2><p>${s.p}</p><div class="row"><a class="btn pri" href="https://island-geography.vercel.app/island">進入家鄉島</a><button data-free>自由探索星球</button><button data-to="0">再看一次</button></div>`;
- else b=`<div class="num">${++num} / 13</div><h2>${s.h}</h2><div class="like">像現實中的${s.like}</div><p>${s.p}</p>${s.c?clim(s.c,s.v[1],s.cn):''}${s.r!=null?rng(s.r):''}<div class="row"><button data-free>停在這裡看看</button></div>`;
+ else b=`<h2>${s.h}</h2><div class="like">像現實中的${s.like}</div><p>${s.p}</p>${s.c?clim(s.c,s.v[1],s.cn):''}${s.r!=null?rng(s.r):''}<div class="row"><button data-free>停在這裡看看</button></div>`;
  return `<section class="${s.t||''}" data-i="${i}"><div class="in">${b}</div></section>`}).join('');
 const secs=[...document.querySelectorAll('section')],ins=secs.map(s=>s.firstElementChild);
 const chs=ST.map((s,i)=>s.t==='ch'?i:-1).filter(i=>i>=0),ends=[...chs.slice(1),tot-1];
@@ -130,26 +145,61 @@ function go(i){setFree(false);scrollTo({top:tops[i][0]+(i?innerHeight*.25:0),beh
 let keep=0;
 function setFree(v){if(free===v)return;free=v;document.body.classList.toggle('freelook',v);if(!G)return;
  if(v){keep=scrollY;document.documentElement.style.overflow='hidden';G.setFrame(0,0);G.freeLook();G.showPins(null)}else{document.documentElement.style.overflow='';cur=-1;scrollTo(0,keep);upd()}}
-document.addEventListener('click',e=>{const t=e.target.closest('[data-to],[data-free]');if(!t)return;t.dataset.to!=null?go(+t.dataset.to):setFree(true)});
+document.addEventListener('click',e=>{if(e.target.closest('[data-lab]'))return openLab(true);const t=e.target.closest('[data-to],[data-free]');if(!t)return;t.dataset.to!=null?go(+t.dataset.to):setFree(true)});
 skip.onclick=()=>go(tot-1);document.getElementById('free').onclick=()=>setFree(false);
-addEventListener('keydown',e=>{if(e.key==='Escape'&&free)return setFree(false);const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d&&!free){e.preventDefault();go(Math.min(tot-1,Math.max(0,cur+d)))}});
+addEventListener('keydown',e=>{if(lab){if(e.key==='Escape')openLab(false);return}if(e.key==='Escape'&&free)return setFree(false);const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d&&!free){e.preventDefault();go(Math.min(tot-1,Math.max(0,cur+d)))}});
 addEventListener('scroll',upd,{passive:true});addEventListener('resize',()=>{measure();cur=-1;upd()});
 // 導覽中拖曳＝暫時偏開看旁邊（觸控只接橫向，直向留給捲動）
 let d=null;stage.addEventListener('pointerdown',e=>{if(!free)d=[e.clientX,e.clientY]});
 addEventListener('pointermove',e=>{if(!d||free||!G)return;G.peek(e.clientX-d[0],e.pointerType==='mouse'?e.clientY-d[1]:0,true);d=[e.clientX,e.clientY]});
 for(const n of['pointerup','pointercancel'])addEventListener(n,()=>{d=null;G?.peek(0,0,false)});
+
+// ---------- 實驗：ITCZ ----------
+const M12=[...Array(12).keys()],bump=(x,a,b)=>ss(a-14,a+8,x)*(1-ss(b-8,b+14,x)),amp=lo=>.3+.4*Math.max(bump(lo,66,128),bump(lo,-8,56)*.85,bump(lo,-104,-58)*.72);
+const LB={m:0,tilt:23.4,spin:1,step:0,play:false,seen:false,guess:null,order:[],ans:null};
+const decl=(m,t,lag)=>t*Math.sin((m-2.7-(lag?1:0))/12*Math.PI*2),itcz=(lo,m,t)=>decl(m,t,1)*amp(lo);
+// 簡化雨量：離雨帶越近雨越多；赤道附近整年高溫，本來就有午後對流雨；中緯度另有跟著季節南北移動的鋒面雨
+const rain=([lo,la],m,t,sp)=>{const d=decl(m,t,1),c=la>=0?48+.45*d:48-.45*d;return 290*Math.exp(-(((la-itcz(lo,m,t))/7.5)**2))+150*Math.exp(-((la/6)**2))+(sp?95*Math.exp(-(((Math.abs(la)-c)/11)**2)):0)};
+const SITES=[{id:'s0',n:'熱帶雨林',l:'赤道',at:[16,-1]},{id:'s1',n:'熱帶莽原',l:'南緯 13°',at:[26,-13]},{id:'s2',n:'熱帶沙漠',l:'南緯 26°',at:[9,-26]},{id:'s3',n:'地中海型',l:'北緯 37°',at:[-40,37]}];
+const bars=(v,now)=>`<svg viewBox="0 0 120 74" role="img" aria-label="一到十二月雨量 ${v.map(Math.round).join('、')} 毫米"><path d="M0 62.5H120" stroke="rgba(255,255,255,.35)"/>${v.map((x,i)=>{const h=Math.min(60,x/440*60);return`<rect x="${i*10+1}" y="${62-h}" width="8" height="${Math.max(.6,h)}" fill="${i===now?'#fff':'#6fb0f2'}"/>`}).join('')}<text x="1" y="73" style="font-size:10px">1月</text><text x="119" y="73" text-anchor="end" style="font-size:10px">12月</text></svg>`;
+const $=i=>document.getElementById(i);let lab=false,last=0;
+$('ctls').innerHTML=`<div class="ctl"><label for="c-m">月份</label><input type="range" id="c-m" min="0" max="11.99" step=".01"><output id="o-m"></output></div><div class="ctl" id="g-t"><label for="c-t">地軸傾角</label><input type="range" id="c-t" min="0" max="40" step=".1"><output id="o-t"></output></div><div class="ctl" id="g-s"><span>自轉</span><div class="spin"><button data-sp="1">正常</button><button data-sp="0">停止</button><button data-sp="-1">反轉</button></div></div><div class="row" style="margin-top:8px"><button id="play">播放一年</button><button id="reset">恢復原狀</button><button id="leave">離開實驗</button></div>`;
+function draw(){const now=Math.floor(LB.m)%12;$('c-m').value=LB.m;$('o-m').textContent=now+1+' 月';$('c-t').value=LB.tilt;$('o-t').textContent=LB.tilt.toFixed(1)+'°';$('play').textContent=LB.play?'暫停':'播放一年';
+ for(const b of document.querySelectorAll('[data-sp]')){b.classList.toggle('on',+b.dataset.sp===LB.spin);b.setAttribute('aria-pressed',+b.dataset.sp===LB.spin)}
+ for(const g of['g-t','g-s'])$(g).toggleAttribute('disabled',LB.step<1);
+ $('sts').innerHTML=SITES.map(s=>`<div><b>${s.n}</b>${s.l}${bars(M12.map(m=>rain(s.at,m+.5,LB.tilt,LB.spin)),now)}</div>`).join('');
+ if(!G||!lab)return;G.setLab({lag:decl(LB.m,LB.tilt,1),sun:decl(LB.m,LB.tilt),spin:LB.spin});const h=.3*decl(LB.m,LB.tilt,1);G.movePin("l-itcz",[mob.matches?4:-14,itcz(mob.matches?4:-14,LB.m,LB.tilt)]);G.movePin('l-n',[-14,30+h]);G.movePin('l-s',[-16,-30+h]);G.movePin('l-sun',[mob.matches?26:50,decl(LB.m,LB.tilt)]);
+ G.showPins([...SITES.map(s=>s.id),'l-itcz','l-sun',...(LB.spin?['l-n','l-s']:[])])}
+const CH=['太陽直射點隨季節南北移動','受熱最強、空氣上升的地方跟著移動','雨帶（ITCZ）跟著移動，夏天移到莽原上空','冬天雨帶離開，換成副熱帶高壓，進入乾季'],MIX=[2,0,3,1];
+const Q=[['雨季變得更長',0],['乾季和雨季的差別消失',1],['雨季改到冬天',0],['沒有影響',0]];
+function step(){const e=$('step'),n=LB.step;let t='';
+ if(n===0)t=`<div class="say"><h3>先猜猜看</h3><p>莽原一年有一個雨季、一個乾季。如果把這顆星球的地軸扶正，傾角變成 0°，莽原會怎麼樣？</p><div class="opt">${Q.map((q,i)=>`<button data-g="${i}">${q[0]}</button>`).join('')}</div><p class="fine">猜錯沒關係，猜完才能動手調。</p></div>`;
+ if(n===1)t=`<div class="say"><h3>現在自己試</h3><p>你猜「${Q[LB.guess][0]}」。先按「播放一年」，看白色雨帶怎麼移動；再把地軸傾角拉到 0°，再播放一次。注意看莽原的雨量圖。</p>${LB.seen?'<div class="row"><button class="pri" data-go="2">我看到結果了</button></div>':'<p class="fine">傾角拉到 0° 之後，就可以往下。</p>'}</div>`;
+ if(n===2)t=`<div class="say"><h3>${Q[LB.guess][1]?'你猜對了。':'和你猜的不一樣：'}乾季和雨季的差別消失了。</h3><p>傾角是 0° 時，雨帶整年停在赤道，莽原每個月的雨都差不多，而且不多。把原因照順序點出來：</p><div class="opt">${MIX.map(i=>{const k=LB.order.indexOf(i);return`<button data-o="${i}" class="${k>=0?'ok':''}">${CH[i]}${k>=0?`<span>${k+1}</span>`:''}</button>`}).join('')}</div>${LB.miss?'<p class="fine">這一步前面還缺一個原因，再想想看。</p>':''}${LB.order.length===4?'<div class="row"><button class="pri" data-go="3">換成考題試試</button></div>':''}</div>`;
+ if(n===3){const D=[['甲',[80,12]],['乙',[16,-1]],['丙',[26,-13]]];t=`<div class="say"><h3>題組</h3><p>下面是這顆星球上三個地點各月的雨量。三地都在南北緯 15° 之間。</p><div class="trio">${D.map(d=>`<div><b>${d[0]}</b>${bars(M12.map(m=>rain(d[1],m+.5,23.4,1)),-1)}</div>`).join('')}</div><p><b>1.</b> 哪一個地點最可能在南半球？</p><div class="opt">${D.map((d,i)=>`<button data-a="${i}" class="${LB.ans==null?'':i===2?'ok':i===LB.ans?'me no':'no'}">${d[0]}</button>`).join('')}</div>${LB.ans!=null?`<p>${LB.ans===2?'對。':'答案是丙。'}丙的雨集中在 12 月到 3 月，正是南半球的夏天，雨帶南移到它上空。甲的雨季在年中，是北半球；乙全年有雨，靠近赤道。</p><p><b>2.</b> 用「雨帶」說明甲、丙的雨季為什麼大約差半年。（40 字以內）</p><textarea id="c-w" maxlength="80" aria-label="你的答案"></textarea><div class="row"><button data-rub>對照評分重點</button></div><div id="rub"></div>`:''}</div>`}
+ e.innerHTML=t}
+function rub(){$('rub').innerHTML=['有寫到雨帶會隨太陽直射點（季節）南北移動','有寫到雨帶年中在北半球、年初在南半球','有把兩地的雨季和雨帶經過的時間連起來'].map((t,i)=>`<label class="ck"><input type="checkbox" id="r${i}">${t}</label>`).join('')+`<h3>對回地球</h3><p>甲像撒哈拉以南的薩赫爾，丙像尚比亞一帶。薩赫爾的雨帶哪一年沒有走到夠北，當地就會乾旱。</p><p>再試一個：把自轉改成「反轉」，信風會從哪一邊吹來？</p><p class="fine">這是簡化模型，只算雨帶、副熱帶高壓和鋒面雨，沒有算洋流與地形，雨量用來比較季節，不是實際數值。題目為自編示範題。</p>`}
+function openLab(v){if(lab===v)return;lab=v;document.body.classList.toggle('labon',v);if(!G)return;
+ if(v){setFree(false);keep=scrollY;free=true;document.documentElement.style.overflow='hidden';const m=mob.matches;G.setFrame(m?0:-.36,m?.6:0);G.setNight(false);G.setClimate(false);G.showArrows([]);G.lookFrom(14,2,m?5.2:3.7);setTimeout(()=>lab&&G.freeLook(),calm?60:1500);step();draw()}
+ else{LB.play=false;G.setLab(null);free=false;document.documentElement.style.overflow='';cur=-1;scrollTo(0,keep);upd()}}
+$('lab').addEventListener('input',e=>{const i=e.target.id;if(i==='c-m'){LB.m=+e.target.value;LB.play=false}else if(i==='c-t'){LB.tilt=+e.target.value;if(LB.step===1&&LB.tilt<.6&&!LB.seen){LB.seen=true;step()}}else return;draw()});
+$('lab').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.sp!=null)LB.spin=+d.sp;else if(b.id==='play')LB.play=!LB.play;else if(b.id==='reset')Object.assign(LB,{m:0,tilt:23.4,spin:1,play:false});else if(b.id==='leave')return openLab(false);
+ else if(d.g!=null){LB.guess=+d.g;LB.step=1;step()}else if(d.go){LB.step=+d.go;if(LB.step===3)Object.assign(LB,{tilt:23.4,spin:1});step();$('step').scrollIntoView({block:'start',behavior:calm?'auto':'smooth'})}
+ else if(d.o!=null){const i=+d.o;if(!LB.order.includes(i)){LB.miss=i!==LB.order.length;if(!LB.miss)LB.order.push(i);step()}}else if(d.a!=null){if(LB.ans==null){LB.ans=+d.a;step()}}else if(d.rub!=null)rub();draw()});
+(function tick(t){if(LB.play&&lab){LB.m=(LB.m+Math.min(.1,(t-last)/1000)*1.5)%12;draw()}last=t;requestAnimationFrame(tick)})(0);
 measure();upd();document.fonts?.ready.then(()=>{measure();upd()});
 const msg=document.getElementById('load');
 try{
  G=createGlobe({container:stage,pinLayer:pins,lite,reduceMotion:calm,onReady(){msg.remove()},onError(m){msg.textContent=m}});window.G=G;
  const P={home:[126.6,23.6],'monsoon-east':[114,33],archipelago:[110,3],subcontinent:[80,13],roof:[86,32],arc:[141,38],interior:[48,55],'west-coast':[-44,50],'dry-belt':[36,27],south:[20,-14],'new-south':[-72,-18],'new-north':[-112,42],lone:[130,-27]};
  G.setPins([...ST.filter(s=>s.id).map(s=>({id:s.id,label:s.h,at:P[s.id],prio:5,basePrio:5,kind:'region'})),
-  note('n-summer','夏季風：海吹向陸',[127,19]),note('n-winter','冬季風：陸吹向海',[106,46]),note('n-sw','夏季西南風',[64,3]),note('n-push','次大陸往北推',[76,19]),note('n-resist','北大陸',[92,43]),
+  ...SITES.map(s=>({id:s.id,label:s.n,at:s.at,prio:7,basePrio:7,kind:'region',hidden:true})),note('l-itcz','雨帶（ITCZ）',[0,0]),note('l-n','副熱帶高壓',[0,30]),note('l-s','副熱帶高壓',[0,-30]),note('l-sun','太陽直射',[50,0]),note('n-summer','夏季風：海吹向陸',[127,19]),note('n-winter','冬季風：陸吹向海',[106,46]),note('n-sw','夏季西南風',[64,3]),note('n-push','次大陸往北推',[76,19]),note('n-resist','北大陸',[92,43]),
   note('n-sub','海洋板塊往下鑽',[161,34]),note('n-trench','海溝',[150,27]),note('n-west','西風',[-70,54]),note('n-rain','雨林',[8,-1]),note('n-desert','沙漠',[10,-22]),note('n-rift','裂谷張開',[46,-20]),note('n-cold','寒流',[-97,-30])]);
- const sea='#bfe4ff',pl='#f2a541';
+ const sea='#cfe9ff',pl='#ff8a5c';
  G.setArrows([{id:'summer',from:[140,10],to:[119,30],color:sea},{id:'winter',from:[98,50],to:[116,36],color:'#e9eef5'},{id:'sw',from:[60,-2],to:[78,13],color:sea},
   {id:'push',from:[80,8],to:[83,25],color:pl,w:.007,lift:.04},{id:'resist',from:[90,46],to:[87,36],color:pl,w:.007,lift:.04},{id:'sub',from:[164,31],to:[148,36],color:pl,w:.007,lift:.04},
   {id:'west',from:[-82,50],to:[-54,50],color:sea},{id:'r1',from:[42,-14],to:[33,-14],color:pl,w:.006,lift:.04},{id:'r2',from:[45,-14],to:[53,-14],color:pl,w:.006,lift:.04},{id:'cold',from:[-84,-46],to:[-94,-16],color:'#57c7ff',lift:.03}]);
- upd();G.jump();
+ upd();G.jump();if(location.hash==='#lab')openLab(true);
 }catch(e){msg.textContent='3D 星球沒辦法顯示：'+e.message}
 </script></body></html>
