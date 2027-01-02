@@ -33,3 +33,7 @@
 - 標記位置若依賴地形細節（河道、階崖等），在 `lib/world.js` 的 `features()` 計算，內容裡用字串鍵引用。
 - 每次推送，GitHub Actions 會建置並用軟體 WebGL 逐區截圖（artifact: shots）。改 3D 後要看截圖與 `shots/console.txt`。
 - 動畫函式放進 `ctx.live`，簽名 `(t, dt)`；曲線參數一律包成 0–1（`((u%1)+1)%1`）。
+
+## 家鄉島第二版（`scripts/island2/`，分支 island-v2）
+- 執行順序：`gen.py` → `gen_volcano.py` → `seams.py` → `blender_build.py`
+- `seams.py` 負責所有陸地與空海的交界（海床合成一片、重疊區分界、河面降到海平面），最後會自我檢查，不合格會中止。**新增任何地形區塊都要經過它**

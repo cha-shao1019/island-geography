@@ -14,8 +14,8 @@ def log(*a):
 T0 = time.time()
 meta = json.load(open(os.path.join(BASE, "water.json"), encoding="utf8"))
 N = meta["n"]; HALF = meta["half"]; CELL = 2 * HALF / (N - 1)
-H = np.fromfile(os.path.join(BASE, "height.f32"), dtype="<f4").reshape(N, N)
-WAT = np.fromfile(os.path.join(BASE, "water.f32"), dtype="<f4").reshape(N, N)
+H = np.fromfile(os.path.join(BASE, "s_height.f32"), dtype="<f4").reshape(N, N)
+WAT = np.fromfile(os.path.join(BASE, "s_water.f32"), dtype="<f4").reshape(N, N)
 FARM, CITY, BARE, MARSH = np.fromfile(os.path.join(BASE, "masks.f32"), dtype="<f4").reshape(4, N, N)
 log("height", N, float(H.min()), float(H.max()))
 
@@ -93,10 +93,11 @@ def grid_mesh(name, Z, step=1, x0=-HALF, y0=HALF, cell=CELL, keep=None):
     ob = bpy.data.objects.new(name, me); scene.collection.objects.link(ob); return ob, verts
 
 # ---------- 地形 ----------
+KEEP = lambda f, n: np.fromfile(os.path.join(BASE, f), np.uint8).reshape(n, n) > 0
 terrain, tv = grid_mesh("Terrain", H)
 VM = json.load(open(os.path.join(BASE, "v_meta.json"), encoding="utf8")); VN = VM["n"]; VHALF = VM["half"]; VC = VM["center"]; VCELL = 2 * VHALF / (VN - 1); SECTION = os.environ.get("SECTION") == "1"
 rdv = lambda f, *s: np.fromfile(os.path.join(BASE, f), dtype="<f4").reshape(*s)
-VH, VW, VMASK = rdv("v_height.f32", VN, VN), rdv("v_water.f32", VN, VN), rdv("v_masks.f32", 7, VN, VN)
+VH, VW, VMASK = rdv("v_height.f32" if SECTION else "sv_height.f32", VN, VN), rdv("v_water.f32", VN, VN), rdv("v_masks.f32", 7, VN, VN)
 if SECTION:                                                  # 剖面模式：沿切面重新取樣，只留切面後方
     sec = VM["section"]; sd0 = np.array(sec["dir"]); sn0 = np.array([-sd0[1], sd0[0]]); sm0 = np.array(sec["mid"]); BN = 900; DEPTH = 66.0 * VM["k"]
     def resamp(a):
@@ -114,6 +115,10 @@ if SECTION: N0_, = (N,)
 volc = tile("Volcano", rs_(VH), [(k_, rs_(VMASK[i_])) for i_, k_ in enumerate(("farm", "city", "bare", "lava", "ash", "geo", "lavaold"))])
 for n_, a_ in (("farm", FARM), ("city", CITY), ("marsh", MARSH)):
     at_ = terrain.data.attributes.new(n_, "FLOAT", "POINT"); at_.data.foreach_set("value", a_.ravel().astype(np.float32))
+def trim(o, k):
+    """刪掉不歸這塊管的頂點（重疊區、深處），屬性跟著保留。"""
+    bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table(); kk_ = k.ravel(); bmesh.ops.delete(bm, geom=[v for v in bm.verts if not kk_[v.index]], context="VERTS"); bm.to_mesh(o.data); bm.free(); o.data.update()
+if not SECTION: trim(terrain, KEEP("s_keep.u8", N)); trim(volc, KEEP("sv_keep.u8", VN))
 log("terrain verts", len(tv), round(time.time() - T0, 1))
 mat = bpy.data.materials.new("Terrain"); g = NT(mat)
 tc = g.add("ShaderNodeTexCoord"); pos = sock(tc.outputs, "Object")
@@ -184,16 +189,24 @@ def water_mat(name, tint, dens, rough=.03, bump=.08, scale=1.2):
     w.set(sock(bmp.inputs, "Height"), w.noise(sock(tc2.outputs, "Object"), scale, 4, .5)); w.link(sock(bmp.outputs, "Normal"), sock(bb.inputs, "Normal"))
     vol = w.add("ShaderNodeVolumeAbsorption"); sock(vol.inputs, "Color").default_value = (*tint, 1); sock(vol.inputs, "Density").default_value = dens
     w.output(sock(bb.outputs, "BSDF"), sock(vol.outputs, "Volume")); return m
-bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, -11)); sea = bpy.context.active_object; sea.name = "Sea"; sea.scale = (6000, 6000, 22)
+bpy.ops.mesh.primitive_cube_add(size=1, location=(15000, 0, -11)); sea = bpy.context.active_object; sea.name = "Sea"; sea.scale = (80000, 80000, 22)
 sea.data.materials.append(water_mat("Sea", (.03, .42, .55), .5, .05, .12, .5))
 if SECTION:
     sea.scale = (sec["s"][1] - sec["s"][0] - .02, DEPTH - .02, 17.4 * VM["k"]); sea.location = (0, DEPTH / 2, -8.7 * VM["k"])
 if not SECTION:
-    me = bpy.data.meshes.new("SeaFloor"); me.from_pydata([(-3000, -3000, -16.75), (3000, -3000, -16.75), (3000, 3000, -16.75), (-3000, 3000, -16.75)], [], [(0, 1, 2, 3)]); o_ = bpy.data.objects.new("SeaFloor", me); scene.collection.objects.link(o_); me.materials.append(mat)
+    me = bpy.data.meshes.new("SeaFloor"); me.from_pydata([(-40000, -40000, -16.75), (40000, -40000, -16.75), (40000, 40000, -16.75), (-40000, 40000, -16.75)], [], [(0, 1, 2, 3)]); o_ = bpy.data.objects.new("SeaFloor", me); o_.location.x = 15000 * (not SECTION); scene.collection.objects.link(o_); me.materials.append(mat)
 DAM = meta["dam"]; FRESH = water_mat("Fresh", (.12, .42, .38), .9, .03, .05, 2.5); RESM = water_mat("ReservoirWater", (.06, .40, .40), .45, .02, .03, 1.5)
 isres = np.abs(WAT - DAM["level"]) < 1e-3
-for nm, k, m in (("Rivers", (WAT > -50) & (WAT > H - 1.2) & ~isres, FRESH), ("Reservoir", isres & (WAT > H - 1.5), RESM)):
-    o, _ = grid_mesh(nm, np.where(k, WAT, 0), keep=k); o.data.materials.append(m); sd = o.modifiers.new("t", "SOLIDIFY"); sd.thickness = 1.5 if nm == "Rivers" else 7; sd.offset = -1
+def ndi_dil(k):                                               # 往外擴一格，讓相鄰兩段共用邊
+    q = k.copy(); q[1:] |= k[:-1]; q[:-1] |= k[1:]; r_ = q.copy(); r_[:, 1:] |= q[:, :-1]; r_[:, :-1] |= q[:, 1:]; return r_
+THK = np.fromfile(os.path.join(BASE, "s_thick.f32"), "<f4").reshape(N, N)
+def sheet(nm, k, m, th, rim):
+    o, _ = grid_mesh(nm, np.where(k, WAT, 0), keep=k); o.data.materials.append(m); sd = o.modifiers.new("t", "SOLIDIFY"); sd.thickness = th; sd.offset = -1; sd.use_rim = rim
+RK_ = (WAT > -50) & (WAT > H - 1.2) & ~isres; NB = 8          # 河口分成幾段，越近海顏色越淡；沒有側壁，所以接海的地方看不到邊
+for b_ in range(NB + 1):
+    k = RK_ & (THK >= b_ / NB) & (THK < (b_ + 1) / NB) ; k = k | (RK_ & ndi_dil(k)) & (THK >= b_ / NB)
+    if k.sum() > 4: sheet(f"Rivers{b_}", k, FRESH if b_ == NB else water_mat(f"Mouth{b_}", tuple(a + (c_ - a) * b_ / NB for a, c_ in zip((.03, .42, .55), (.12, .42, .38))), .9 * (b_ + .15) / NB, .03 + .02 * (1 - b_ / NB), .05, 2.5), 1.5, False)
+sheet("Reservoir", isres & (WAT > H - 1.5), RESM, 7, True)
 k = VW > 0; kk = k | np.roll(k, 2, 0) | np.roll(k, -2, 0) | np.roll(k, 2, 1) | np.roll(k, -2, 1)
 if SECTION:
     ss_, tt_ = np.meshgrid(np.linspace(-9, 9, 120) * VM['k'], np.linspace(.02, 9, 60)[::-1] * VM['k']); hh_ = np.full(ss_.shape, VM["lake"]); V_ = np.stack([ss_ + sec["so"], tt_, hh_], 2).reshape(-1, 3); m_ = (ss_ ** 2 + tt_ ** 2 < 82 * VM['k'] ** 2)
@@ -404,7 +417,7 @@ try: scene.view_settings.look = "AgX - Punchy"
 except Exception: pass
 scene.cycles.samples = SAMPLES; scene.cycles.use_denoising = True; scene.view_settings.exposure = -0.3
 scene.render.resolution_x, scene.render.resolution_y = RES_X, RES_X * 9 // 16
-cam = bpy.data.cameras.new("Cam"); co = bpy.data.objects.new("Cam", cam); scene.collection.objects.link(co); scene.camera = co
+cam = bpy.data.cameras.new("Cam"); cam.clip_end = 60000; co = bpy.data.objects.new("Cam", cam); scene.collection.objects.link(co); scene.camera = co
 def look(p, t, lens=35):
     co.location = p; d = Vector(t) - Vector(p); co.rotation_euler = d.to_track_quat("-Z", "Y").to_euler(); cam.lens = lens
 def cam_at(t, az, dist, up_, lens=35, dz=1.5):                  # az：相機在目標的哪個方位（度，0=東、90=北）
@@ -419,6 +432,8 @@ shots = {
     "terraces": cam_at(P["terraces"], 200, 56, 20, 32),
     "east": cam_at(P["marineTerrace"], -50, 62, 17, 30, 7),
     "lagoon": cam_at(P["lagoon"], 215, 46, 18, 30),
+    "mouthN": ((-6, 186, 17), (-20, 154, 0), 30), "reef": ((36, 14, 27), (76, -32, 0), 30), "mouth": cam_at(P["lagoon"], 250, 26, 9, 30),
+    "strait": ((30, -215, 34), (62, -60, 0), 30), "coastN": ((-60, 215, 30), (0, 110, 0), 30), "volcE": ((VC[0] + 150, VC[1] + 70, 32), (VC[0] + 40, VC[1] + 10, 0), 30), "deltaSea": ((P["delta"][0] - 85, P["delta"][1] + 10, 17), (P["delta"][0] - 20, P["delta"][1] + 4, 0), 30),
 }
 VP = VM["points"]
 shots.update({"overview": ((-150, -330, 165), (78, -28, 0), 33), "delta": ((P["delta"][0] - 62, P["delta"][1] - 58, 44), (P["delta"][0] - 24, P["delta"][1] + 8, 0), 31), "volcano": ((VC[0] - 78, VC[1] - 158, 62), (VC[0] + 2, VC[1] + 4, 6), 33),
@@ -426,7 +441,7 @@ shots.update({"overview": ((-150, -330, 165), (78, -28, 0), 33), "delta": ((P["d
 if SECTION:
     shots = {"section": (tuple(c_ * VM["k"] for c_ in (6, -150, 34)), tuple(c_ * VM["k"] for c_ in (0, 12, -5)), 32)}
     for o_ in bpy.data.objects:
-        if o_.name in ("Terrain", "Rivers", "Reservoir") or o_.name.startswith(("Dam", "Spill", "Pier", "Gate", "Parapet")): o_.hide_render = True
+        if o_.name in ("Terrain", "Reservoir") or o_.name.startswith(("Rivers", "Dam", "Spill", "Pier", "Gate", "Parapet")): o_.hide_render = True
 only = globals().get("ONLY") or (os.environ.get("ONLY", "").split(",") if os.environ.get("ONLY") else None)
 for name, (p, t, lens) in shots.items():
     if only and name not in only: continue
