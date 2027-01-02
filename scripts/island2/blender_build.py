@@ -212,17 +212,18 @@ def sea_mat():
     sx = w.add("ShaderNodeSeparateXYZ"); w.link(P_, sx.inputs[0]); al = M_("ADD", M_("MULTIPLY", sx.outputs[0], math.cos(wm_["wind"])), M_("MULTIPLY", sx.outputs[1], math.sin(wm_["wind"])))
     warp = M_("ADD", M_("MULTIPLY", big, 17.0), M_("MULTIPLY", mid, 2.2))
     swell = M_("SINE", M_("ADD", M_("MULTIPLY", M_("ADD", al, warp), 2 * math.pi / 2.5), tval(w, 2 * math.pi / 2.0)))                   # 往西南前進
-    ph = M_("FRACT", M_("ADD", M_("DIVIDE", M_("ADD", d, M_("ADD", M_("MULTIPLY", big, 9.0), M_("MULTIPLY", mid, 1.6))), 1.55), tval(w, 1 / 3.2)))      # 碎浪：沿離岸距離一道道往岸上推
+    pr = M_("ADD", M_("DIVIDE", M_("ADD", d, M_("ADD", M_("MULTIPLY", n4(.11, 3, .02), 9.0), M_("MULTIPLY", mid, 1.5))), 1.75), tval(w, 1 / 3.2)); ph = M_("SUBTRACT", 1.0, M_("FRACT", pr))      # 1＝浪頭（朝岸一側陡），往外海漸弱＝拖在後面的泡沫
+    vn = w.add("ShaderNodeTexNoise", noise_dimensions="4D"); w.link(P_, sock(vn.inputs, "Vector")); sock(vn.inputs, "Scale").default_value = .16; sock(vn.inputs, "Detail").default_value = 2; w.link(M_("MULTIPLY", M_("FLOOR", pr), 7.31), sock(vn.inputs, "W")); each = w.mr(sock(vn.outputs, "Fac"), .44, .60)      # 每一道浪在不同地方碎，強弱不一      # 碎浪：沿離岸距離一道道往岸上推
     near = w.mr(d, 7.5, 1.5); calm = M_("ADD", M_("MULTIPLY", ex, .88), .12); deepw = w.mr(d, 3, 14)
-    surf = M_("POWER", ph, 5.0)
+    surf = M_("MULTIPLY", M_("POWER", ph, 5.0), M_("ADD", .35, each))
     hgt = M_("ADD", M_("MULTIPLY", M_("MULTIPLY", swell, .085), M_("MULTIPLY", deepw, calm)), M_("ADD", M_("MULTIPLY", mid, M_("MULTIPLY", calm, .48)), M_("ADD", M_("MULTIPLY", chop, M_("MULTIPLY", calm, .20)), M_("ADD", M_("MULTIPLY", fine, .03), M_("MULTIPLY", M_("MULTIPLY", surf, near), M_("MULTIPLY", ex, .28))))))
     lp = w.add("ShaderNodeCameraData"); far = w.mr(sock(lp.outputs, "View Distance"), 60, 700); bmp = w.add("ShaderNodeBump"); w.link(w.mr(far, 0, 1, .62, .12), sock(bmp.inputs, "Strength")); sock(bmp.inputs, "Distance").default_value = .8; w.link(hgt, sock(bmp.inputs, "Height"))
     # 白沫：最後一道拍岸浪、後面幾道碎浪、退去時的網狀泡沫、外海白浪花
-    lace = n4(2.4, 6, .35, 1, .68); brk = w.mr(n4(.20, 3, .08), .38, .58)
+    lace = n4(2.4, 6, .35, 1, .68); brk = each
     edge = M_("MULTIPLY", w.mr(M_("ADD", d, M_("MULTIPLY", M_("SUBTRACT", lace, .5), 1.6)), .75, .15), w.mr(ex, 0, .5, .25, 1))
     lines = M_("MULTIPLY", M_("MULTIPLY", w.mr(ph, .40, .98), w.mr(M_("ADD", lace, M_("MULTIPLY", ph, .34)), .60, .86)), M_("MULTIPLY", M_("MULTIPLY", w.mr(d, 5.6, 1.8), brk), w.mr(ex, .15, .7)))
     trail = M_("MULTIPLY", M_("MULTIPLY", w.mr(lace, .58, .72), w.mr(d, 3.2, .3)), M_("MULTIPLY", ex, .45))
-    caps = M_("MULTIPLY", M_("MULTIPLY", w.mr(M_("ADD", M_("MULTIPLY", chop, .55), M_("ADD", M_("MULTIPLY", mid, .45), M_("MULTIPLY", swell, .035))), .602, .640), deepw), M_("MULTIPLY", w.mr(ex, .45, .95), M_("MULTIPLY", w.mr(far, .0, .45, .85, .12), w.mr(n4(.045, 3, .03), .42, .60))))
+    caps = M_("MULTIPLY", w.mr(lace, .44, .60), M_("MULTIPLY", M_("MULTIPLY", w.mr(M_("ADD", M_("MULTIPLY", chop, .55), M_("ADD", M_("MULTIPLY", mid, .45), M_("MULTIPLY", swell, .035))), .602, .640), deepw), M_("MULTIPLY", w.mr(ex, .45, .95), M_("MULTIPLY", w.mr(far, .0, .45, .85, .12), w.mr(n4(.045, 3, .03), .42, .60)))))
     foam = M_("MINIMUM", M_("ADD", M_("MAXIMUM", edge, lines), M_("ADD", trail, caps)), .93)
     gl = w.bsdf(); sock(gl.inputs, "Base Color").default_value = (.9, .97, 1, 1); w.link(w.mr(far, 0, 1, .05, .22), sock(gl.inputs, "Roughness")); sock(gl.inputs, "IOR").default_value = 1.333; sock(gl.inputs, "Transmission Weight").default_value = 1.0; w.link(sock(bmp.outputs, "Normal"), sock(gl.inputs, "Normal"))
     fo = w.add("ShaderNodeBsdfDiffuse"); sock(fo.inputs, "Color").default_value = (.82, .86, .86, 1); mx = w.add("ShaderNodeMixShader"); w.link(foam, mx.inputs[0]); w.link(sock(gl.outputs, "BSDF"), mx.inputs[1]); w.link(fo.outputs[0], mx.inputs[2])
@@ -471,7 +472,7 @@ shots = {
     "terraces": cam_at(P["terraces"], 200, 56, 20, 32),
     "east": cam_at(P["marineTerrace"], -50, 62, 17, 30, 7),
     "lagoon": cam_at(P["lagoon"], 215, 46, 18, 30),
-    "waves": ((100, 62, 8.5), (70, 92, .5), 30), "surf": ((112, 4, 12), (82, 36, 0), 30), "mouthN": ((-6, 186, 17), (-20, 154, 0), 30), "reef": ((36, 14, 27), (76, -32, 0), 30), "mouth": cam_at(P["lagoon"], 250, 26, 9, 30),
+    "waves": ((92, 66, 7), (68, 88, .5), 30), "surf": ((112, 4, 12), (82, 36, 0), 30), "mouthN": ((-6, 186, 17), (-20, 154, 0), 30), "reef": ((36, 14, 27), (76, -32, 0), 30), "mouth": cam_at(P["lagoon"], 250, 26, 9, 30),
     "strait": ((30, -215, 34), (62, -60, 0), 30), "coastN": ((-60, 215, 30), (0, 110, 0), 30), "volcE": ((VC[0] + 150, VC[1] + 70, 32), (VC[0] + 40, VC[1] + 10, 0), 30), "deltaSea": ((P["delta"][0] - 85, P["delta"][1] + 10, 17), (P["delta"][0] - 20, P["delta"][1] + 4, 0), 30),
 }
 VP = VM["points"]
