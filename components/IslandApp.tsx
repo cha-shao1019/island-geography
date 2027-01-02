@@ -102,7 +102,7 @@ export default function IslandApp({ initialZone }: { initialZone?: string }) {
     <EngineCtx.Provider value={{ focusMarker, quake, typhoon, clearProfile }}>
       <div id="stage" ref={stageRef} />
       <div id="pins" ref={pinsRef} />
-      {status === 'loading' && <div className="loading">正在生成島嶼…</div>}
+      {status === 'loading' && <div className="loading">島嶼載入中…</div>}
       <Toast />
       <Nav />
       <Story />

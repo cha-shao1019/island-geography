@@ -1,6 +1,6 @@
 /* 蓋婭・地理星球：深色太空底、一個強調色（琥珀）。只作用在 body.planet 與 .pl 底下，不影響家鄉島頁。 */
 body.planet{background:#04060b;color:#f4f1ea;overflow:hidden;height:100dvh}
-.pl{--accent:#f2a541;--ink:#f4f1ea;--mute:rgba(244,241,234,.68);--panel:rgba(8,11,18,.66);--line:rgba(255,255,255,.12);
+.pl{--accent:#ef6a4a;--ink:#f4f1ea;--mute:rgba(244,241,234,.68);--panel:rgba(8,11,18,.66);--line:rgba(255,255,255,.12);
   position:fixed;inset:0;font-family:"Noto Sans TC",system-ui,sans-serif;color:var(--ink)}
 .pl button{font-family:inherit;color:inherit;cursor:pointer;line-height:1.4}
 .pl :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -18,60 +18,52 @@ body.planet{background:#04060b;color:#f4f1ea;overflow:hidden;height:100dvh}
 .pl .gpin{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;background:none;border:0;padding:0;
   opacity:0;pointer-events:none;transition:opacity .35s;will-change:transform}
 .pl .gpin.on{opacity:1;pointer-events:auto}
-.pl .gpin span{padding:5px 11px;border-radius:999px;background:rgba(8,11,18,.74);border:1px solid rgba(255,255,255,.18);font-size:13px;white-space:nowrap;
-  backdrop-filter:blur(6px);transition:background .2s,border-color .2s,transform .2s}
-.pl .gpin i{width:1px;height:18px;background:linear-gradient(rgba(255,255,255,.7),rgba(255,255,255,.15))}
-.pl .gpin b{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px rgba(242,165,65,.18),0 0 12px var(--accent)}
-.pl .gpin:hover span,.pl .gpin:focus-visible span{border-color:var(--accent);transform:translateY(-2px)}
-.pl .gpin.sel span{background:var(--accent);color:#1a1206;border-color:transparent;font-weight:700}
-.pl .gpin-sea span{background:none;border:0;color:rgba(190,220,255,.75);font-size:12px;letter-spacing:.3em;backdrop-filter:none}
+.pl .gpin span{padding:0 2px 3px;font-size:15px;font-weight:700;line-height:1.3;white-space:nowrap;text-shadow:0 0 4px #000,0 0 4px #000,0 0 12px #000}
+.pl .gpin i{display:none}
+.pl .gpin b{width:8px;height:8px;border-radius:50%;border:2px solid #fff;background:#11151c}
+.pl .gpin:hover span,.pl .gpin:focus-visible span{text-decoration:underline;text-underline-offset:4px}
+.pl .gpin.sel b{background:var(--accent)}
+.pl .gpin-sea span{font-weight:400;color:rgba(190,220,255,.75);font-size:12px;letter-spacing:.3em}
 .pl .gpin-sea i,.pl .gpin-sea b{display:none}
-.pl .gpin-site span{font-size:12px;padding:3px 9px;background:rgba(8,11,18,.6)}
-.pl .gpin-site b{width:6px;height:6px;background:#fff;box-shadow:0 0 8px rgba(255,255,255,.7)}
-.pl .gpin-site i{height:10px}
+.pl .gpin-site span{font-size:13px;font-weight:500}
+.pl .gpin-site b{width:6px;height:6px;border:0;background:#fff}
 .pl.pl-intro .gpin-site{display:none}
 
 /* 頂列 */
 .pl .pl-top{position:absolute;top:24px;left:32px;right:32px;display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:5;pointer-events:none}
 .pl .pl-top>*{pointer-events:auto}
-.pl .pl-brand{display:flex;gap:10px;align-items:center;font-size:16px;letter-spacing:.08em;padding:8px 15px 8px 12px;border-radius:999px;
-  background:rgba(4,6,11,.5);border:1px solid var(--line);backdrop-filter:blur(8px)}
-.pl .pl-dot{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 14px var(--accent)}
-.pl .pl-nav{display:flex;gap:4px;padding:5px;border-radius:999px;background:rgba(10,13,20,.55);backdrop-filter:blur(10px);border:1px solid var(--line)}
-.pl .pl-nav>*{display:inline-flex;align-items:center;line-height:1.4;padding:7px 15px;border-radius:999px;font-size:14px;color:var(--mute);background:none;border:0;text-decoration:none;transition:background .2s,color .2s}
-.pl .pl-nav>*:hover{color:var(--ink)}
-.pl .pl-nav .on{background:var(--ink);color:#0b0d12}
+.pl .pl-brand{font:900 22px/40px "Noto Serif TC",serif;text-shadow:0 0 10px #000}
+.pl .pl-nav{display:flex;gap:6px}
+.pl .pl-nav>*{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;font-size:15px;color:var(--ink);background:none;border:0;text-decoration:none;text-shadow:0 0 8px #000}
+.pl .pl-nav>*:hover{text-decoration:underline;text-underline-offset:6px}
+.pl .pl-nav .on{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px}
 
 /* 首頁標題：一行一行浮現 */
 .pl .pl-hero{position:absolute;left:64px;bottom:96px;max-width:540px;z-index:4}
-.pl .pl-step{font-size:13px;letter-spacing:.2em;color:var(--mute);display:flex;align-items:center;gap:12px;margin-bottom:22px}
 .pl .pl-bars{display:flex;gap:4px}
 .pl .pl-bars i{display:block;width:16px;height:3px;border-radius:2px;background:rgba(255,255,255,.18);transition:background .3s}
 .pl .pl-bars i.on{background:var(--accent)}
 .pl .pl-hero h1{margin:0;font-family:"Noto Serif TC",serif;font-weight:900;font-size:clamp(40px,5vw,64px);line-height:1.16;letter-spacing:.02em;text-shadow:0 2px 24px rgba(0,0,0,.6)}
 .pl .pl-hero h1 span{display:block;animation:plRise .9s cubic-bezier(.2,.7,.2,1) both}
 .pl .pl-hero h1 span:nth-child(2){animation-delay:.12s}
-.pl .pl-hero h1 em{font-style:normal;color:var(--accent)}
 .pl .pl-lead{margin:20px 0 0;font-size:17px;line-height:1.8;color:var(--mute);max-width:460px;animation:plRise .9s .24s cubic-bezier(.2,.7,.2,1) both}
 .pl .pl-cta{margin-top:28px;display:flex;gap:12px;flex-wrap:wrap;animation:plRise .9s .36s cubic-bezier(.2,.7,.2,1) both}
-.pl .pl-cta button{padding:13px 22px;border-radius:999px;font-size:15px;border:1px solid rgba(255,255,255,.24);background:rgba(4,6,11,.35);transition:transform .2s,box-shadow .2s,background .2s}
-.pl .pl-cta button:hover{transform:translateY(-2px)}
-.pl .pl-cta .pri{background:var(--accent);color:#1a1206;border-color:transparent;font-weight:700;box-shadow:0 6px 30px rgba(242,165,65,.35)}
-.pl .pl-cta .pri:hover{box-shadow:0 10px 40px rgba(242,165,65,.5)}
+.pl .pl-cta button{padding:12px 20px;border-radius:3px;font-size:16px;border:1px solid rgba(255,255,255,.45);background:none}
+.pl .pl-cta button:hover{border-color:#fff}
+.pl .pl-cta .pri{background:var(--ink);color:#11151c;border-color:var(--ink);font-weight:700}
 .pl .pl-hint{margin:22px 0 0;font-size:13px;color:var(--mute);animation:plRise .9s .48s both}
 @keyframes plRise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
 
 /* 區域卡片與氣候卡 */
-.pl .pl-card,.pl .pl-pop{position:absolute;z-index:4;background:var(--panel);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:20px;
-  box-shadow:0 20px 60px rgba(0,0,0,.35);animation:plIn .5s cubic-bezier(.2,.7,.2,1) both}
+.pl .pl-card,.pl .pl-pop{position:absolute;z-index:4;background:rgba(9,12,18,.94);border:1px solid var(--line);border-radius:4px;animation:plIn .5s cubic-bezier(.2,.7,.2,1) both}
 .pl .pl-card{right:32px;top:92px;width:360px;max-height:calc(100dvh - 120px);overflow:auto;padding:20px 24px 22px}
 @keyframes plIn{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
 .pl .pl-card-top{display:flex;justify-content:space-between;align-items:center}
-.pl .pl-card small,.pl .pl-pop small{font-size:12px;letter-spacing:.16em;color:var(--accent)}
+.pl .pl-card small,.pl .pl-pop small{font-size:14px;color:var(--mute)}
 .pl .pl-x{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:none;font-size:18px;line-height:1;color:var(--mute)}
 .pl .pl-x:hover{color:var(--ink);border-color:var(--mute)}
 .pl .pl-card h2{margin:6px 0 4px;font-family:"Noto Serif TC",serif;font-size:28px}
-.pl .pl-like{font-size:14px;color:var(--accent);opacity:.9}
+.pl .pl-like{font-size:14px;color:#e9dcc3}
 .pl .pl-card p{margin:12px 0 14px;font-size:15px;line-height:1.75;color:var(--mute)}
 .pl .pl-card dl,.pl .pl-nums{margin:0;display:grid;gap:8px;font-size:14px}
 .pl .pl-card dl div{display:flex;justify-content:space-between;gap:16px;border-top:1px solid rgba(255,255,255,.08);padding-top:8px}
@@ -89,8 +81,8 @@ body.planet{background:#04060b;color:#f4f1ea;overflow:hidden;height:100dvh}
 .pl .pl-sites .soon span{color:var(--mute);font-size:12px}
 .pl .pl-sites em{font-style:normal;font-size:12px;color:var(--mute);padding-left:12px}
 .pl .pl-tour{margin-top:18px;display:flex;align-items:center;justify-content:space-between;gap:10px}
-.pl .pl-tour button{white-space:nowrap;flex:none;padding:9px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:none;font-size:14px}
-.pl .pl-tour .pri{background:var(--accent);color:#1a1206;border-color:transparent;font-weight:700}
+.pl .pl-tour button{white-space:nowrap;flex:none;padding:9px 16px;border-radius:3px;border:1px solid rgba(255,255,255,.4);background:none;font-size:14px}
+.pl .pl-tour .pri{background:var(--ink);color:#11151c;border-color:transparent;font-weight:700}
 .pl .pl-tour .pl-bars i{width:8px}
 
 .pl .pl-pop{left:32px;bottom:96px;width:316px;padding:16px 20px 14px}
@@ -111,8 +103,8 @@ body.planet{background:#04060b;color:#f4f1ea;overflow:hidden;height:100dvh}
 
 /* 圖層工具 */
 .pl .pl-tools{position:absolute;left:32px;bottom:28px;z-index:4;display:grid;gap:10px;justify-items:start;max-width:calc(100vw - 64px)}
-.pl .pl-seg{display:flex;gap:4px;padding:5px;border-radius:999px;background:rgba(10,13,20,.6);backdrop-filter:blur(10px);border:1px solid var(--line)}
-.pl .pl-seg button{padding:7px 14px;border-radius:999px;border:0;background:none;font-size:14px;color:var(--mute)}
+.pl .pl-seg{display:flex;border:1px solid rgba(255,255,255,.4);border-radius:3px;overflow:hidden;background:rgba(9,12,18,.8)}
+.pl .pl-seg button{padding:9px 14px;border:0;background:none;font-size:14px;color:var(--ink)}
 .pl .pl-seg button.on{background:var(--ink);color:#0b0d12}
 .pl .pl-seg button:disabled{opacity:.35;cursor:default}
 .pl .pl-tip{margin:0;font-size:13px;color:var(--mute);padding:0 6px;text-shadow:0 1px 8px #000}
@@ -136,14 +128,14 @@ body.planet{background:#04060b;color:#f4f1ea;overflow:hidden;height:100dvh}
 
 @media (max-width:760px){
   .pl .pl-top{top:14px;left:14px;right:14px}
-  .pl .pl-brand{font-size:14px;padding:7px 12px 7px 10px}
+  .pl .pl-brand{font-size:20px}
   .pl .pl-brand-sub{display:none}
-  .pl .pl-nav>*{padding:6px 11px;font-size:13px}
+  .pl .pl-nav>*{padding:0 8px;font-size:14px}
   .pl .pl-shade{background:linear-gradient(0deg,rgba(4,6,11,.94) 0%,rgba(4,6,11,.62) 36%,rgba(4,6,11,0) 58%)}
   .pl .pl-hero{left:22px;right:22px;bottom:40px}
   .pl .pl-lead{font-size:15px}
   .pl .pl-cta button{padding:11px 18px;font-size:14px}
-  .pl .pl-card{left:10px;right:10px;top:auto;bottom:10px;width:auto;max-height:52dvh;padding:16px 18px 18px;border-radius:18px}
+  .pl .pl-card{left:10px;right:10px;top:auto;bottom:10px;width:auto;max-height:52dvh;padding:16px 18px 18px}
   .pl .pl-card h2{font-size:24px}
   .pl .pl-card p{margin:8px 0 10px}
   .pl .pl-pop{left:10px;right:10px;bottom:10px;width:auto}
