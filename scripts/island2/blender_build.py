@@ -96,7 +96,7 @@ def grid_mesh(name, Z, step=1, x0=-HALF, y0=HALF, cell=CELL, keep=None):
 terrain, tv = grid_mesh("Terrain", H)
 VM = json.load(open(os.path.join(BASE, "v_meta.json"), encoding="utf8")); VN = VM["n"]; VHALF = VM["half"]; VC = VM["center"]; VCELL = 2 * VHALF / (VN - 1); SECTION = os.environ.get("SECTION") == "1"
 rdv = lambda f, *s: np.fromfile(os.path.join(BASE, f), dtype="<f4").reshape(*s)
-VH, VW, VMASK = rdv("v_height.f32", VN, VN), rdv("v_water.f32", VN, VN), rdv("v_masks.f32", 6, VN, VN)
+VH, VW, VMASK = rdv("v_height.f32", VN, VN), rdv("v_water.f32", VN, VN), rdv("v_masks.f32", 7, VN, VN)
 if SECTION:                                                  # 剖面模式：沿切面重新取樣，只留切面後方
     sec = VM["section"]; sd0 = np.array(sec["dir"]); sn0 = np.array([-sd0[1], sd0[0]]); sm0 = np.array(sec["mid"]); BN = 900; DEPTH = 66.0 * VM["k"]
     def resamp(a):
@@ -111,7 +111,7 @@ def tile(name, Z_, attrs):
     return o
 rs_ = resamp if SECTION else (lambda a: a); VN_ = VN
 if SECTION: N0_, = (N,)
-volc = tile("Volcano", rs_(VH), [(k_, rs_(VMASK[i_])) for i_, k_ in enumerate(("farm", "city", "bare", "lava", "ash", "geo"))])
+volc = tile("Volcano", rs_(VH), [(k_, rs_(VMASK[i_])) for i_, k_ in enumerate(("farm", "city", "bare", "lava", "ash", "geo", "lavaold"))])
 for n_, a_ in (("farm", FARM), ("city", CITY), ("marsh", MARSH)):
     at_ = terrain.data.attributes.new(n_, "FLOAT", "POINT"); at_.data.foreach_set("value", a_.ravel().astype(np.float32))
 log("terrain verts", len(tv), round(time.time() - T0, 1))
@@ -161,12 +161,17 @@ col = g.mix(beach, col, sand)
 seabed = g.mix(g.mr(z, -0.3, -6.0), C(0.16, 0.15, 0.09), C(0.015, 0.04, 0.05))
 col = g.mix(g.mr(z, 0.05, -0.3), col, seabed)
 # 火山地表：黑色熔岩、紅褐火山灰、地熱區的硫磺
-lv = attr("lava"); ln = g.noise(pos, 2.2, 8, .7); col = g.mix(g.math("MULTIPLY", attr("ash"), g.mr(z, 6, 9)), col, g.mix(g.mr(ln, .35, .65), C(.055, .035, .028), C(.15, .085, .055)))
-col = g.mix(g.mr(attr("geo"), .15, .45), col, g.mix(g.mr(ln, .4, .6), C(.42, .38, .28), C(.50, .40, .07))); col = g.mix(g.math("MULTIPLY", g.mr(lv, .3, .7), g.mr(z, -.5, .1)), col, g.mix(g.mr(ln, .35, .7), C(.010, .010, .011), C(.026, .024, .024)))
+lv = g.math("ADD", attr("lava"), g.math("MULTIPLY", g.math("SUBTRACT", g.noise(pos, 1.1, 6, .65), .5), .7)); ln = g.noise(pos, 2.2, 8, .7); col = g.mix(g.math("MULTIPLY", attr("ash"), g.mr(z, 6, 9)), col, g.mix(g.mr(ln, .35, .65), C(.055, .035, .028), C(.15, .085, .055)))
+col = g.mix(g.mr(attr("geo"), .15, .45), col, g.mix(g.mr(ln, .4, .6), C(.42, .38, .28), C(.50, .40, .07))); lb = g.noise(pos, .35, 5); wl = g.add("ShaderNodeTexWave", wave_type="BANDS"); g.set(sock(wl.inputs, "Vector"), pos); sock(wl.inputs, "Scale").default_value = .7; sock(wl.inputs, "Distortion").default_value = 14.0; sock(wl.inputs, "Detail").default_value = 4.0
+ov = g.mr(g.math("ADD", attr("lavaold"), g.math("MULTIPLY", g.math("SUBTRACT", ln, .5), .8)), .35, .6)
+oldc = g.mix(g.mr(ln, .35, .65), C(.060, .050, .038), C(.115, .095, .066)); oldc = g.mix(g.mr(g.noise(pos, 1.3, 6, .7), .48, .58), oldc, C(.085, .115, .035)); col = g.mix(ov, col, oldc)      # 舊熔岩：褐色，長出草和地衣
+fresh = g.mix(g.mr(lb, .38, .62), C(.006, .006, .006), C(.017, .015, .014)); fresh = g.mix(g.math("MULTIPLY", sock(wl.outputs, "Fac"), .35), fresh, C(.030, .027, .025)); fresh = g.mix(g.mr(ln, .58, .72), fresh, C(.032, .018, .012))
+col = g.mix(g.math("MULTIPLY", g.mr(lv, .35, .6), g.mr(z, -.5, .1)), col, fresh)
 bump = g.add("ShaderNodeBump"); sock(bump.inputs, "Strength").default_value = 0.6; sock(bump.inputs, "Distance").default_value = 0.08
 g.set(sock(bump.inputs, "Height"), g.math("ADD", g.math("MULTIPLY", nfine, 0.4), g.math("MULTIPLY", rmask, cr)))
 b = g.bsdf(); g.link(col, sock(b.inputs, "Base Color")); g.link(sock(bump.outputs, "Normal"), sock(b.inputs, "Normal"))
-sock(b.inputs, "Roughness").default_value = 0.9
+lvb = g.mr(lv, .35, .6); g.link(g.mr(lvb, 0, 1, .5, .06), sock(b.inputs, "Specular IOR Level")); crack = g.voronoi(pos, 3.2, "DISTANCE_TO_EDGE"); b2 = g.add("ShaderNodeBump"); g.link(g.math("MULTIPLY", lvb, .9), sock(b2.inputs, "Strength")); sock(b2.inputs, "Distance").default_value = .22
+g.set(sock(b2.inputs, "Height"), g.math("ADD", g.noise(pos, 3.5, 9, .75), g.mr(sock(crack.outputs, "Distance"), 0, .12))); g.link(sock(bump.outputs, "Normal"), sock(b2.inputs, "Normal")); g.link(sock(b2.outputs, "Normal"), sock(b.inputs, "Normal")); sock(b.inputs, "Roughness").default_value = 0.9
 g.output(sock(b.outputs, "BSDF"))
 terrain.data.materials.append(mat); volc.data.materials.append(mat)
 
@@ -417,7 +422,7 @@ shots = {
 }
 VP = VM["points"]
 shots.update({"overview": ((-150, -330, 165), (78, -28, 0), 33), "delta": ((P["delta"][0] - 62, P["delta"][1] - 58, 44), (P["delta"][0] - 24, P["delta"][1] + 8, 0), 31), "volcano": ((VC[0] - 78, VC[1] - 158, 62), (VC[0] + 2, VC[1] + 4, 6), 33),
-    "lava": ((VP["lava"][0] + 46, VP["lava"][1] - 44, 21), (VP["cones"][1][0] - 2, VP["cones"][1][1] + 10, 9), 29), "caldera": ((VP["old"][0] - 46, VP["old"][1] + 44, 58), (VP["old"][0] + 3, VP["old"][1] - 2, 11), 31)})
+    "lava": ((VP["lava"][0] + 40, VP["lava"][1] - 62, 30), (VP["cones"][1][0] - 2, VP["cones"][1][1] + 10, 9), 29), "caldera": ((VP["old"][0] - 46, VP["old"][1] + 44, 58), (VP["old"][0] + 3, VP["old"][1] - 2, 11), 31)})
 if SECTION:
     shots = {"section": (tuple(c_ * VM["k"] for c_ in (6, -150, 34)), tuple(c_ * VM["k"] for c_ in (0, 12, -5)), 32)}
     for o_ in bpy.data.objects:

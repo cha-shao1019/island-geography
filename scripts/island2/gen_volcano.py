@@ -44,30 +44,58 @@ H = smax(Ho, zy, 2.4); young = ss(-1.5, 2.5, zy - Ho)
 RD = np.array((math.cos(-.72), math.sin(-.72))); cones = []
 for k, (t, off, r, h) in enumerate([(15, .8, 3.3, 3.6), (22.5, -1.2, 3.8, 4.2), (30, 1.0, 3.0, 3.1), (36.5, -.4, 2.5, 2.4)]):
     c = YNG + RD * t + np.array((-RD[1], RD[0])) * off; cones.append(c); d = np.hypot(X - c[0], Y - c[1]) * (1 + .1 * nb)
-    base = H[int(round((HALF - c[1]) / CELL)), int(round((c[0] + HALF) / CELL))]; cn = base - .5 + h * np.clip(1 - np.clip(d - r * .3, 0, None) / r, 0, None); cn = np.where(d < r * .3, cn - 1.3 * (1 - (d / (r * .3)) ** 2), cn); H = np.where(d < r * 1.3, np.maximum(H, cn), H)
-# ---------- 熔岩流：從裂隙沿坡往下，入海後堆出新的陸地 ----------
-def line(p): 
-    p = np.array(p, float); q = np.linspace(0, len(p) - 1, 160); p = np.stack([ndi.gaussian_filter1d(np.interp(q, np.arange(len(p)), p[:, k]), 9, mode="nearest") for k in (0, 1)], 1); d = np.full((N, N), 1e9); t = np.zeros((N, N))
-    for i, (a, b) in enumerate(p): e = (X - a) ** 2 + (Y - b) ** 2; m = e < d; d[m] = e[m]; t[m] = i / 159
-    return np.sqrt(d), t
-lava = np.zeros((N, N))
-for pts, w0, w1 in [([cones[1], cones[1] + (5, -9), cones[1] + (3, -19), cones[1] + (9, -29), cones[1] + (10, -38)], 1.6, 9.5), ([cones[2], cones[2] + (9, -3), cones[2] + (18, 1), cones[2] + (27, -2)], 1.2, 6.5), ([YNG + (4.6, 3.6), YNG + (12, 8), YNG + (19, 10), YNG + (26, 17)], 1.0, 2.8)]:
-    d, t = line(pts); w = (w0 + (w1 - w0) * t ** 1.8) * (1 + 1.1 * nb + .7 * nc); m = ss(1.0, .72, d / w); lob = m * (1.0 + .6 * t); ground = np.maximum(H, -1.2 * (1 - 0 * t)); H = np.where(m > .01, np.maximum(H, ground * m + H * (1 - m) + lob * (.9 + .5 * np.abs(nc) * 2)), H); lava = np.maximum(lava, m)
-rope = np.abs(noise(1.6, 61, 3)) * lava; H += .9 * rope
+    p_ = np.clip(1 - np.clip(d - r * .28, 0, None) / (r * 1.25), 0, None); H = H + h * p_ ** 1.25 - np.where(d < r * .28, 1.3 * (1 - (d / (r * .28)) ** 2), 0)
+# ---------- 熔岩流：一股一股疊出來 ----------
+# 每一股由許多小舌瓣接成：順著當下的地形往低處走、帶一點慣性和隨機，鋪上去之後地形變高，下一股就會繞開 →
+# 自然分岔、留下沒被淹沒的小塊樹林；碰到海水容易停住，反覆堆積成寬扇形的熔岩三角洲
+lava, lavaold, LAGE = np.zeros((N, N)), np.zeros((N, N)), np.zeros((N, N)); rl = np.random.default_rng(21)
+def flow(vent, n, mask, rad, th, seadie, spread):
+    global H
+    x, y = vent + rl.normal(0, .9, 2); ang = None; sea_ = 0; th0 = th
+    for k in range(n):
+        i, j = (x + HALF) / CELL, (HALF - y) / CELL; q = 7
+        if not (40 < i < N - 40 and 40 < j < N - 40): return
+        th = th0 * min(1, .12 + k / 14); i0, j0 = int(i), int(j); w = H[j0 - q:j0 + q + 1, i0 - q:i0 + q + 1]; gx = (w[:, -3:].mean() - w[:, :3].mean()); gy = (w[:3].mean() - w[-3:].mean()); g = math.hypot(gx, gy); dn = math.atan2(-gy, -gx)
+        wet_ = H[j0, i0] < .15; s_ = min(1, g / 1.6) * (.45 if wet_ else 1)
+        a = dn + rl.normal(0, .35 + spread * (1 - s_)) ; ang = a if ang is None else math.atan2(math.sin(ang) * .45 + math.sin(a) * .55, math.cos(ang) * .45 + math.cos(a) * .55)
+        r1 = rad * rl.uniform(.75, 1.3) * (1.25 - .45 * s_) * (1.55 if wet_ else 1); r2 = r1 * (.95 if wet_ else .55 + .3 * (1 - s_)); R = int(r1 * 1.3 / CELL) + 2
+        sl = (slice(j0 - R, j0 + R + 1), slice(i0 - R, i0 + R + 1)); dx, dy = X[sl] - x, Y[sl] - y; u, v = dx * math.cos(ang) + dy * math.sin(ang), -dx * math.sin(ang) + dy * math.cos(ang)
+        e = np.sqrt((u / r1) ** 2 + (v / r2) ** 2) * (1 + .55 * nc[sl] + .5 * nb[sl]); m = ss(1.0, .55, e); h0 = H[sl]; floor_ = np.where(h0 < .1, np.maximum(h0, .05 + .18 * m), h0)
+        H[sl] = h0 * (1 - m) + (floor_ + th * (.6 + .4 * s_) * m) * m if not wet_ else np.maximum(h0, (.15 + th * .55) * m + h0 * (1 - m)); mask[sl] = np.maximum(mask[sl], m)
+        st = r1 * (.38 if wet_ else .62); x += math.cos(ang) * st; y += math.sin(ang) * st
+        sea_ += wet_
+        if sea_ > 7 or (wet_ and rl.random() < seadie * .5): return
+V1, V2 = cones[1] + RD * 1.0, cones[2] + RD * .6; VS = YNG + np.array((3.6, 2.6))
+for _ in range(13): flow(cones[0] + (1.0, -2.2), 90, lavaold, 1.6, .10, .45, .6)                                     # 幾百年前的舊熔岩：已經風化、長出植物
+for _ in range(9): flow(VS, 70, lavaold, 1.2, .08, .45, .6)
+for _ in range(17): flow(V1, 110, lava, 1.45, .10, .42, .55)                                                          # 最近一次噴發
+for _ in range(8): flow(V2, 90, lava, 1.25, .09, .42, .55)
+# 入海處：相鄰的舌瓣會併成一片，把細縫填滿、把太細的手指磨掉 → 寬扇形
+disk = lambda r: np.hypot(*np.mgrid[-int(r / CELL):int(r / CELL) + 1, -int(r / CELL):int(r / CELL) + 1]) <= r / CELL
+def dil(m, r): return ndi.distance_transform_edt(~m) * CELL <= r
+def ero(m, r): return ndi.distance_transform_edt(m) * CELL > r
+solid = (H > .12) | (lava > .4) | (lavaold > .4); sh_ = ero(dil(solid, 3.4 + 2.2 * nb + 1.2 * nc), 3.4); sh_ = dil(ero(sh_, 1.7), 1.7 + .8 * nc); new_ = sh_ & ~solid & (ndi.gaussian_filter(np.maximum(lava, lavaold), 9) > .22); gone = solid & ~sh_ & (H < 1.6) & ((lava > .1) | (lavaold > .1))
+for m in (new_ & (ndi.gaussian_filter(lava, 9) >= ndi.gaussian_filter(lavaold, 9)),): lava = np.where(m, 1, lava); lavaold = np.where(new_ & ~m, 1, lavaold)
+H = np.where(gone, -.8, H); lava = np.where(gone, 0, lava); lavaold = np.where(gone, 0, lavaold); H = np.where(new_, .42 + .5 * nb, H); H = np.where(ndi.binary_dilation(new_ | gone, iterations=4), ndi.gaussian_filter(H, 2.2), H)
+lava = np.where(ndi.binary_dilation(lava > .3, iterations=3) & (H < 2.2), 1, lava)
+lava, lavaold = ss(.25, .6, lava), ss(.25, .6, lavaold) ; lavaold *= 1 - lava
+tex = np.abs(noise(2.6, 61, 3)) * 1.1 + .5 * np.abs(noise(.9, 71, 2)); H = H + (lava * .85 + lavaold * .4) * tex * ss(-.3, .5, H)          # 表面的繩狀皺摺與碎塊
+anyl = np.maximum(lava, lavaold)
+
 # ---------- 正斷層：東北側下降 ----------
 fa = (X - 8) * .55 + (Y - 30) * .835 + 2.5 * na; ext = ss(-26, -14, X) * ss(52, 34, X) * ss(4, 12, H + 6 * ss(0, 4, H)) ; H = H + np.where(H > -3, (4.6 * ss(.5, -.3, fa) * ss(-26, -4, fa) - .6 * ss(0, .6, fa) * ss(20, 6, fa)) * ext, 0)
 # ---------- 海岸：老的一側有裙礁，新熔岩海岸沒有（珊瑚還來不及長） ----------
 land = H > 0; cd = (ndi.distance_transform_edt(land) - ndi.distance_transform_edt(~land)) * CELL
-newc = ndi.gaussian_filter(np.maximum(lava, young), 9); reefw = 5.2 * ss(.62, .25, newc) * (1 + 1.4 * nb); o = -cd
+newc = ndi.gaussian_filter(np.maximum(anyl, young), 9); reefw = 5.2 * ss(.62, .25, newc) * (1 + 1.4 * nb); o = -cd
 sea = np.where(o < reefw, -.55 - .25 * np.sin(np.clip(o / np.maximum(reefw, .1), 0, 1) * math.pi) + .42 * ss(reefw - 1.3, reefw - .4, o) + .15 * nc, -.6 - .62 * (o - np.clip(reefw, 0, None)))
 H = np.where(land, H, np.maximum(np.where(reefw < .6, np.maximum(H, -.7 * o - .1), sea), -17.5)); H = np.where((o > 0) & (o < 1), H * o + (-.25 * o) * (1 - o), H)
-old = 1 - ss(.15, .5, np.maximum(young, lava)); be = old * ss(4, 1, ndi.gaussian_filter(np.clip(H, 0, 30), 6)); H = np.where(land & (cd < 3) & (lava < .2), H * (1 - be) + np.minimum(H, .33 * cd) * be, H)
+old = 1 - ss(.15, .5, np.maximum(young * .8, anyl)); be = old * ss(4, 1, ndi.gaussian_filter(np.clip(H, 0, 30), 6)); H = np.where(land & (cd < 3) & (anyl < .2), H * (1 - be) + np.minimum(H, .33 * cd) * be, H)
 WATER = np.where((rc < RC) & (H < LAKE), LAKE, -99)
 gy, gx = np.gradient(ndi.gaussian_filter(H, 2), CELL); g = np.degrees(np.arctan(np.hypot(gx, gy)))
 ash = young * ss(11, 16, H + 5 * nb) ; geo = np.exp(-(np.hypot(X - 2, Y + 24) / 2.9) ** 2) * (nb + nc > -.12)           # 地熱谷
-farm = ss(21, 13, g) * (H > .9) * (H < 9) * (lava < .05) * (cd > 3) * ss(.1, -.05, na * 0 - .2) * (geo < .15); town = np.maximum(np.exp(-(np.hypot(X + 52, Y - 2) / 7.5) ** 2), .0) * (g < 24) * (cd > 1.5)
-farm = farm * (town < .15); bare = ss(.5, 1.6, H) * (1 - ss(.02, .2, lava)) * (1 - ss(.25, .8, ash)) * (1 - ss(.1, .3, geo)) * (WATER < 0)
-np.stack([farm, town * 1.3, bare, lava, ash, geo]).astype(np.float32).tofile(os.path.join(OUT, "v_masks.f32")); (H * K).astype(np.float32).tofile(os.path.join(OUT, "v_height.f32")); np.where(WATER > 0, WATER * K, -99).astype(np.float32).tofile(os.path.join(OUT, "v_water.f32"))
+farm = ss(21, 13, g) * (H > .9) * (H < 9) * (anyl < .05) * (cd > 3) * ss(.1, -.05, na * 0 - .2) * (geo < .15); town = np.maximum(np.exp(-(np.hypot(X + 52, Y - 2) / 7.5) ** 2), .0) * (g < 24) * (cd > 1.5)
+farm = farm * (town < .15); bare = ss(.5, 1.6, H) * (1 - ss(.02, .2, lava)) * (1 - .8 * ss(.1, .5, lavaold)) * (1 - ss(.25, .8, ash)) * (1 - ss(.1, .3, geo)) * (WATER < 0)
+np.stack([farm, town * 1.3, bare, lava, ash, geo, lavaold]).astype(np.float32).tofile(os.path.join(OUT, "v_masks.f32")); (H * K).astype(np.float32).tofile(os.path.join(OUT, "v_height.f32")); np.where(WATER > 0, WATER * K, -99).astype(np.float32).tofile(os.path.join(OUT, "v_water.f32"))
 
 # ---------- 內部剖面：切面通過破火山口與年輕火山 ----------
 dv = (YNG - OLD) / np.linalg.norm(YNG - OLD); nv = np.array((-dv[1], dv[0])); MID = (YNG + OLD) / 2; S0, S1, ZB = -88., 88., -46.
@@ -96,9 +124,9 @@ from PIL import Image
 Image.fromarray((np.clip(col, 0, 1) ** 1.35 * 255).astype(np.uint8)).save(os.path.join(OUT, "section.png"))
 glo = lambda p: [round(float(p[0] * K + C0[0]), 2), round(float(p[1] * K + C0[1]), 2)]
 json.dump({"k": K, "half": HALF * K, "n": N, "center": C0, "lake": LAKE * K, "section": {"mid": glo(MID), "dir": list(map(float, dv)), "s": [S0 * K, S1 * K], "z": [ZB * K, 40 * K], "top": [round(float(v * K), 3) for v in top[::4]], "so": float(so * K), "sy": float(sy * K)},
-           "points": {"old": glo(OLD), "young": glo(YNG), "lava": glo(cones[1] + (8, -32)), "fault": glo((6, 32)), "geo": glo((2, -24)), "town": glo((-52, 2)), "cones": [glo(c) for c in cones]}}, open(os.path.join(OUT, "v_meta.json"), "w"))
+           "points": {"old": glo(OLD), "young": glo(YNG), "lava": glo(cones[1] + (7, -19)), "fault": glo((6, 32)), "geo": glo((2, -24)), "town": glo((-52, 2)), "cones": [glo(c) for c in cones]}}, open(os.path.join(OUT, "v_meta.json"), "w"))
 print("volcano h", H.max().round(1), "land", round(float(land.mean() * 4 * HALF ** 2)), "town cells", int((town > .3).sum()))
 # 預覽
 sh = np.clip((-gx * -.6 + gy * .55 + .58) / np.sqrt(gx ** 2 + gy ** 2 + 1) / .85, 0, 1.2)[..., None]; c = np.where((H > 0)[..., None], np.array((120, 160, 90.)), np.where((H > -1.2)[..., None], (110, 190, 190), (35, 85, 125)))
-for m, k in ((ash, (110, 90, 80)), (lava, (45, 42, 45)), (geo, (225, 210, 130)), (farm, (200, 190, 100)), (town, (230, 120, 90))): c = c * (1 - np.clip(m, 0, 1)[..., None]) + np.array(k) * np.clip(m, 0, 1)[..., None]
+for m, k in ((ash, (110, 90, 80)), (lavaold, (105, 95, 75)), (lava, (45, 42, 45)), (geo, (225, 210, 130)), (farm, (200, 190, 100)), (town, (230, 120, 90))): c = c * (1 - np.clip(m, 0, 1)[..., None]) + np.array(k) * np.clip(m, 0, 1)[..., None]
 c = np.where((WATER > H)[..., None], (50, 130, 190), c * np.where((H > 0)[..., None], .45 + .6 * sh, 1)); a = Image.fromarray(c.clip(0, 255).astype(np.uint8)).resize((900, 900)); b = Image.open(os.path.join(OUT, "section.png")).resize((900, 435)); q = Image.new("RGB", (1800, 900)); q.paste(a, (0, 0)); q.paste(b, (900, 200)); q.save("/tmp/v.png")
